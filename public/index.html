@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gym Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="max-w-4xl mx-auto p-4 sm:p-6">
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 border-b border-slate-800 pb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-emerald-400">Gym Tracker</h1>
+        <p class="text-sm text-slate-400">Beheer je gym-apparatuur en log reps, kg, minuten &amp; afstand.</p>
+      </div>
+      <nav class="flex gap-2 bg-slate-900 p-1 rounded-lg border border-slate-800">
+        <button id="tabWorkout" class="px-4 py-2 rounded-md text-sm font-medium bg-emerald-500 text-slate-950 transition">
+          Training Loggen
+        </button>
+        <button id="tabEquipment" class="px-4 py-2 rounded-md text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          Mijn Gym
+        </button>
+      </nav>
+    </header>
+
+    <section id="viewWorkout">
+      <div id="workoutList" class="grid gap-4 sm:grid-cols-2"></div>
+      <div id="emptyWorkout" class="hidden text-center py-12 text-slate-400 bg-slate-900 rounded-xl border border-slate-800">
+        Geen apparatuur aangevinkt. Ga naar <strong>Mijn Gym</strong> om apparatuur in te schakelen.
+      </div>
+    </section>
+
+    <section id="viewEquipment" class="hidden space-y-6">
+      <form id="addEquipmentForm" class="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
+        <h2 class="text-lg font-semibold text-white">Nieuw apparaat of handgereedschap toevoegen</h2>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <input type="text" id="eqName" required placeholder="Naam (bijv. Pull-up Bar, Leg Curl)"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <select id="eqCategory"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+            <option value="Apparaat">Apparaat</option>
+            <option value="Handgereedschap">Handgereedschap</option>
+            <option value="Cardio">Cardio</option>
+            <option value="Overig">Overig</option>
+          </select>
+        </div>
+        <div class="flex flex-wrap gap-4 text-sm text-slate-300">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="trackReps" checked class="accent-emerald-500 w-4 h-4" /> Reps
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="trackKg" checked class="accent-emerald-500 w-4 h-4" /> KG
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="trackMinutes" class="accent-emerald-500 w-4 h-4" /> Minuten
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="trackDistance" class="accent-emerald-500 w-4 h-4" /> Afstand (km)
+          </label>
+        </div>
+        <button type="submit"
+          class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-4 py-2 rounded-lg text-sm transition">
+          + Toevoegen aan lijst
+        </button>
+      </form>
+
+      <div class="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-800 flex justify-between items-center">
+          <h2 class="font-semibold">Aanwezig in mijn gym</h2>
+          <span id="equipmentCount" class="text-xs text-slate-400"></span>
+        </div>
+        <ul id="equipmentManageList" class="divide-y divide-slate-800"></ul>
+      </div>
+    </section>
+  </div>
+
+  <div id="logModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex justify-between items-center">
+        <h3 id="modalTitle" class="text-lg font-bold text-emerald-400"></h3>
+        <button id="closeModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-5">
+        <form id="logForm" class="space-y-3">
+          <input type="hidden" id="logEquipmentId" />
+          <div id="logFields" class="grid grid-cols-2 gap-3"></div>
+          <input type="text" id="logNotes" placeholder="Notitie (optioneel, bijv. PR!)"
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <button type="submit"
+            class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 rounded-lg text-sm transition">
+            Opslaan
+          </button>
+        </form>
+
+        <div>
+          <h4 class="text-sm font-semibold text-slate-300 mb-2">Recente logs</h4>
+          <ul id="logHistory" class="space-y-2 text-sm"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
