@@ -7,133 +7,97 @@ let equipmentChartInstance = null;
 let topEquipmentChartInstance = null;
 let manageSearchQuery = '';
 
-// Timer state
 let timerInterval = null;
 let timerSecondsLeft = 0;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=2.2').catch(() => {});
 }
 
-// Offline SVG-illustraties per apparaat / categorie
-function getEquipmentSvg(name, category) {
+// Offline SVG-illustraties met expliciete width/height zodat ze nooit inklappen
+function getEquipmentSvg(name, category, w = 80, h = 50) {
   const n = (name || '').toLowerCase();
   const color = category === 'Cardio' ? '#c084fc' : category === 'Handgereedschap' ? '#34d399' : '#38bdf8';
 
+  let inner = '';
   if (n.includes('dumbbell')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <line x1="20" y1="25" x2="60" y2="25"/>
+    inner = `<line x1="20" y1="25" x2="60" y2="25"/>
       <rect x="12" y="13" width="6" height="24" rx="2" fill="${color}" fill-opacity="0.25"/>
       <rect x="6" y="17" width="5" height="16" rx="1.5" fill="${color}" fill-opacity="0.25"/>
       <rect x="62" y="13" width="6" height="24" rx="2" fill="${color}" fill-opacity="0.25"/>
-      <rect x="69" y="17" width="5" height="16" rx="1.5" fill="${color}" fill-opacity="0.25"/>
-    </svg>`;
-  }
-  if (n.includes('barbell') || n.includes('halter') || n.includes('ez-curl')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <line x1="6" y1="25" x2="74" y2="25"/>
+      <rect x="69" y="17" width="5" height="16" rx="1.5" fill="${color}" fill-opacity="0.25"/>`;
+  } else if (n.includes('barbell') || n.includes('halter') || n.includes('ez-curl')) {
+    inner = `<line x1="6" y1="25" x2="74" y2="25"/>
       <rect x="12" y="10" width="5" height="30" rx="1.5" fill="${color}" fill-opacity="0.3"/>
       <rect x="19" y="15" width="4" height="20" rx="1" fill="${color}" fill-opacity="0.2"/>
       <rect x="63" y="10" width="5" height="30" rx="1.5" fill="${color}" fill-opacity="0.3"/>
-      <rect x="57" y="15" width="4" height="20" rx="1" fill="${color}" fill-opacity="0.2"/>
-    </svg>`;
-  }
-  if (n.includes('kettlebell')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3">
-      <path d="M31 20 C31 9, 49 9, 49 20" stroke-linecap="round"/>
+      <rect x="57" y="15" width="4" height="20" rx="1" fill="${color}" fill-opacity="0.2"/>`;
+  } else if (n.includes('kettlebell')) {
+    inner = `<path d="M31 20 C31 9, 49 9, 49 20"/>
       <circle cx="40" cy="30" r="13" fill="${color}" fill-opacity="0.22"/>
-      <line x1="33" y1="42" x2="47" y2="42" stroke-linecap="round"/>
-    </svg>`;
-  }
-  if (n.includes('loopband') || n.includes('treadmill')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <line x1="14" y1="38" x2="66" y2="38"/>
+      <line x1="33" y1="42" x2="47" y2="42"/>`;
+  } else if (n.includes('loopband') || n.includes('treadmill')) {
+    inner = `<line x1="14" y1="38" x2="66" y2="38"/>
       <path d="M18 38 L22 33 L62 33 L66 38" fill="${color}" fill-opacity="0.2"/>
       <line x1="56" y1="33" x2="64" y2="12"/>
-      <line x1="58" y1="12" x2="68" y2="10"/>
-    </svg>`;
-  }
-  if (n.includes('roei') || n.includes('skierg')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <circle cx="20" cy="24" r="10" fill="${color}" fill-opacity="0.2"/>
+      <line x1="58" y1="12" x2="68" y2="10"/>`;
+  } else if (n.includes('roei') || n.includes('skierg')) {
+    inner = `<circle cx="20" cy="24" r="10" fill="${color}" fill-opacity="0.2"/>
       <line x1="20" y1="34" x2="66" y2="34"/>
       <line x1="30" y1="24" x2="46" y2="24"/>
       <rect x="44" y="29" width="12" height="5" rx="1.5" fill="${color}" fill-opacity="0.35"/>
       <line x1="16" y1="34" x2="12" y2="42"/>
-      <line x1="62" y1="34" x2="66" y2="42"/>
-    </svg>`;
-  }
-  if (n.includes('fiets') || n.includes('bike') || n.includes('crosstrainer')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <circle cx="24" cy="34" r="9" fill="${color}" fill-opacity="0.2"/>
+      <line x1="62" y1="34" x2="66" y2="42"/>`;
+  } else if (n.includes('fiets') || n.includes('bike') || n.includes('crosstrainer')) {
+    inner = `<circle cx="24" cy="34" r="9" fill="${color}" fill-opacity="0.2"/>
       <circle cx="56" cy="34" r="9" fill="${color}" fill-opacity="0.2"/>
       <path d="M24 34 L38 20 L52 34 L38 34 Z"/>
       <line x1="38" y1="20" x2="34" y2="14"/>
       <line x1="29" y1="14" x2="39" y2="14"/>
       <line x1="56" y1="34" x2="58" y2="14"/>
-      <line x1="54" y1="14" x2="64" y2="12"/>
-    </svg>`;
-  }
-  if (n.includes('stairmaster') || n.includes('trap')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M18 40 L18 32 L30 32 L30 24 L42 24 L42 16 L54 16 L54 40 Z" fill="${color}" fill-opacity="0.2"/>
+      <line x1="54" y1="14" x2="64" y2="12"/>`;
+  } else if (n.includes('stairmaster') || n.includes('trap')) {
+    inner = `<path d="M18 40 L18 32 L30 32 L30 24 L42 24 L42 16 L54 16 L54 40 Z" fill="${color}" fill-opacity="0.2"/>
       <line x1="54" y1="16" x2="62" y2="10"/>
-      <line x1="62" y1="10" x2="62" y2="40"/>
-    </svg>`;
-  }
-  if (n.includes('bench') || n.includes('preacher')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <line x1="16" y1="30" x2="64" y2="30" stroke-width="4"/>
+      <line x1="62" y1="10" x2="62" y2="40"/>`;
+  } else if (n.includes('bench') || n.includes('preacher')) {
+    inner = `<line x1="16" y1="30" x2="64" y2="30" stroke-width="4"/>
       <line x1="24" y1="30" x2="20" y2="42"/>
       <line x1="56" y1="30" x2="60" y2="42"/>
       <line x1="54" y1="14" x2="54" y2="30"/>
       <circle cx="54" cy="14" r="3" fill="${color}"/>
-      <line x1="42" y1="14" x2="66" y2="14" stroke-width="2"/>
-    </svg>`;
-  }
-  if (n.includes('leg press') || n.includes('squat') || n.includes('smith')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <line x1="16" y1="40" x2="64" y2="40"/>
+      <line x1="42" y1="14" x2="66" y2="14" stroke-width="2"/>`;
+  } else if (n.includes('leg press') || n.includes('squat') || n.includes('smith')) {
+    inner = `<line x1="16" y1="40" x2="64" y2="40"/>
       <line x1="22" y1="40" x2="22" y2="10"/>
       <line x1="58" y1="40" x2="58" y2="10"/>
       <line x1="12" y1="22" x2="68" y2="22"/>
       <rect x="16" y="15" width="4" height="14" fill="${color}" fill-opacity="0.35"/>
-      <rect x="60" y="15" width="4" height="14" fill="${color}" fill-opacity="0.35"/>
-    </svg>`;
-  }
-  if (n.includes('cable') || n.includes('pulley') || n.includes('lat') || n.includes('row')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <rect x="18" y="8" width="12" height="34" rx="2" fill="${color}" fill-opacity="0.2"/>
+      <rect x="60" y="15" width="4" height="14" fill="${color}" fill-opacity="0.35"/>`;
+  } else if (n.includes('cable') || n.includes('pulley') || n.includes('lat') || n.includes('row')) {
+    inner = `<rect x="18" y="8" width="12" height="34" rx="2" fill="${color}" fill-opacity="0.2"/>
       <line x1="30" y1="10" x2="58" y2="10"/>
       <line x1="52" y1="10" x2="52" y2="28" stroke-width="2"/>
       <line x1="44" y1="28" x2="60" y2="28"/>
-      <line x1="14" y1="42" x2="64" y2="42"/>
-    </svg>`;
-  }
-  if (n.includes('springtouw')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <rect x="14" y="12" width="6" height="14" rx="2" fill="${color}" fill-opacity="0.3"/>
+      <line x1="14" y1="42" x2="64" y2="42"/>`;
+  } else if (n.includes('springtouw')) {
+    inner = `<rect x="14" y="12" width="6" height="14" rx="2" fill="${color}" fill-opacity="0.3"/>
       <rect x="60" y="12" width="6" height="14" rx="2" fill="${color}" fill-opacity="0.3"/>
-      <path d="M17 26 C17 44, 63 44, 63 26"/>
-    </svg>`;
-  }
-  if (n.includes('ball') || n.includes('roller') || n.includes('ab ')) {
-    return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-      <circle cx="40" cy="25" r="15" fill="${color}" fill-opacity="0.22"/>
+      <path d="M17 26 C17 44, 63 44, 63 26"/>`;
+  } else if (n.includes('ball') || n.includes('roller') || n.includes('ab ')) {
+    inner = `<circle cx="40" cy="25" r="15" fill="${color}" fill-opacity="0.22"/>
       <line x1="25" y1="25" x2="55" y2="25" stroke-width="2"/>
-      <line x1="40" y1="10" x2="40" y2="40" stroke-width="2"/>
-    </svg>`;
+      <line x1="40" y1="10" x2="40" y2="40" stroke-width="2"/>`;
+  } else {
+    inner = `<rect x="22" y="10" width="36" height="30" rx="4" fill="${color}" fill-opacity="0.15"/>
+      <line x1="30" y1="20" x2="50" y2="20"/>
+      <line x1="30" y1="28" x2="50" y2="28"/>
+      <line x1="16" y1="40" x2="64" y2="40"/>`;
   }
-  // Standaard krachtapparaat / overig
-  return `<svg viewBox="0 0 80 50" class="w-full h-full p-1.5" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round">
-    <rect x="22" y="10" width="36" height="30" rx="4" fill="${color}" fill-opacity="0.15"/>
-    <line x1="30" y1="20" x2="50" y2="20"/>
-    <line x1="30" y1="28" x2="50" y2="28"/>
-    <line x1="16" y1="40" x2="64" y2="40"/>
-  </svg>`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 80 50" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:block;max-width:100%;max-height:100%;">${inner}</svg>`;
 }
 
-// Tabs
 const tabs = {
   workout: { btn: document.getElementById('tabWorkout'), view: document.getElementById('viewWorkout') },
   stats: { btn: document.getElementById('tabStats'), view: document.getElementById('viewStats') },
@@ -286,11 +250,11 @@ function renderWorkoutView() {
   list.innerHTML = available.map(item => {
     const style = getCategoryStyle(item.category);
     const hasLast = item.last_logged_at != null;
-    const svg = getEquipmentSvg(item.name, item.category);
+    const svg = getEquipmentSvg(item.name, item.category, 108, 68);
     return `
       <div class="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl overflow-hidden flex flex-col justify-between transition">
         <div class="h-24 bg-slate-950/90 border-b border-slate-800 flex items-center justify-center relative">
-          <div class="w-28 h-20">${svg}</div>
+          ${svg}
           <span class="absolute top-2 right-2 text-[10px] px-2 py-0.5 rounded-full border ${style.badge}">${style.icon} ${item.category}</span>
         </div>
         <div class="p-4 flex-1 flex flex-col justify-between">
@@ -320,22 +284,28 @@ function renderWorkoutView() {
 async function quickRepeatSet(id) {
   const item = equipment.find(e => e.id === id);
   if (!item) return;
-  const res = await fetch('/api/logs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      equipment_id: id,
-      reps: item.last_reps,
-      kg: item.last_kg,
-      minutes: item.last_minutes,
-      distance: item.last_distance,
-      notes: 'Herhaalde set'
-    })
-  });
-  const result = await res.json();
-  if (result.is_pr) showPrToast();
-  startTimer(90);
-  fetchAll();
+  try {
+    const res = await fetch('/api/logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        equipment_id: id,
+        reps: item.last_reps,
+        kg: item.last_kg,
+        minutes: item.last_minutes,
+        distance: item.last_distance,
+        notes: 'Herhaalde set'
+      })
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Opslaan mislukt');
+    if (result.is_pr) showPrToast();
+    showStatusToast('Set toegevoegd!');
+    startTimer(90);
+    fetchAll();
+  } catch (err) {
+    alert('Fout bij opslaan: ' + err.message);
+  }
 }
 
 document.getElementById('equipmentSearch').addEventListener('input', (e) => {
@@ -359,8 +329,8 @@ function renderEquipmentManageView() {
         <input type="checkbox" ${item.available ? 'checked' : ''}
           onchange="toggleEquipment(${item.id}, this.checked)"
           class="w-5 h-5 accent-emerald-500 shrink-0" />
-        <div class="w-12 h-9 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0">
-          ${getEquipmentSvg(item.name, item.category)}
+        <div class="w-14 h-10 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0 p-0.5">
+          ${getEquipmentSvg(item.name, item.category, 48, 30)}
         </div>
         <div>
           <div class="font-medium ${item.available ? 'text-white' : 'text-slate-500 line-through'}">${item.name}</div>
@@ -439,6 +409,7 @@ document.getElementById('addEquipmentForm').addEventListener('submit', async (e)
   e.target.reset();
   document.getElementById('trackReps').checked = true;
   document.getElementById('trackKg').checked = true;
+  showStatusToast('Apparaat toegevoegd!');
   fetchAll();
 });
 
@@ -452,6 +423,7 @@ document.getElementById('addTemplateForm').addEventListener('submit', async (e) 
     body: JSON.stringify({ name, equipment_ids })
   });
   e.target.reset();
+  showStatusToast('Schema opgeslagen!');
   fetchAll();
 });
 
@@ -462,7 +434,8 @@ async function openLogModal(id) {
   activeEquipment = equipment.find(e => e.id === id);
   if (!activeEquipment) return;
 
-  document.getElementById('modalIllustration').innerHTML = getEquipmentSvg(activeEquipment.name, activeEquipment.category);
+  document.getElementById('logError').classList.add('hidden');
+  document.getElementById('modalIllustration').innerHTML = getEquipmentSvg(activeEquipment.name, activeEquipment.category, 56, 36);
   document.getElementById('modalTitle').textContent = activeEquipment.name;
   document.getElementById('modalSubtitle').textContent = activeEquipment.category;
   document.getElementById('logEquipmentId').value = id;
@@ -562,24 +535,41 @@ function renderEquipmentChart() {
 
 document.getElementById('logForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const payload = {
-    equipment_id: Number(document.getElementById('logEquipmentId').value),
-    reps: document.getElementById('inputReps')?.value,
-    kg: document.getElementById('inputKg')?.value,
-    minutes: document.getElementById('inputMinutes')?.value,
-    distance: document.getElementById('inputDistance')?.value,
-    notes: document.getElementById('logNotes').value
-  };
-  const res = await fetch('/api/logs', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  const result = await res.json();
-  if (result.is_pr) showPrToast();
-  startTimer(90);
-  await fetchAll();
-  await loadHistory(payload.equipment_id);
+  const errBox = document.getElementById('logError');
+  const saveBtn = document.getElementById('saveLogBtn');
+  errBox.classList.add('hidden');
+  saveBtn.disabled = true;
+  saveBtn.textContent = 'Opslaan...';
+
+  try {
+    const payload = {
+      equipment_id: Number(document.getElementById('logEquipmentId').value),
+      reps: document.getElementById('inputReps')?.value,
+      kg: document.getElementById('inputKg')?.value,
+      minutes: document.getElementById('inputMinutes')?.value,
+      distance: document.getElementById('inputDistance')?.value,
+      notes: document.getElementById('logNotes').value
+    };
+    const res = await fetch('/api/logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Serverfout bij opslaan');
+
+    if (result.is_pr) showPrToast();
+    showStatusToast('Set opgeslagen!');
+    startTimer(90);
+    await fetchAll();
+    await loadHistory(payload.equipment_id);
+  } catch (err) {
+    errBox.textContent = 'Fout bij opslaan: ' + err.message;
+    errBox.classList.remove('hidden');
+  } finally {
+    saveBtn.disabled = false;
+    saveBtn.textContent = 'Opslaan (+ Rusttimer)';
+  }
 });
 
 async function deleteLog(logId, equipmentId) {
@@ -631,6 +621,13 @@ function showPrToast() {
   const toast = document.getElementById('prToast');
   toast.classList.remove('hidden');
   setTimeout(() => toast.classList.add('hidden'), 3500);
+}
+
+function showStatusToast(msg) {
+  const toast = document.getElementById('statusToast');
+  toast.textContent = msg;
+  toast.classList.remove('hidden');
+  setTimeout(() => toast.classList.add('hidden'), 2000);
 }
 
 fetchAll();

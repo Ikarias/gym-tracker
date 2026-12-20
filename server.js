@@ -46,9 +46,15 @@ db.exec(`
   );
 `);
 
+// Automatische migratie voor oudere databases zonder is_pr kolom
+const logCols = db.prepare("PRAGMA table_info(logs)").all().map(c => c.name);
+if (!logCols.includes('is_pr')) {
+  db.exec('ALTER TABLE logs ADD COLUMN is_pr INTEGER NOT NULL DEFAULT 0');
+  console.log('Migratie uitgevoerd: kolom is_pr toegevoegd aan logs.');
+}
+
 // Uitgebreide standaardlijst met fitnessapparatuur & handgereedschap
 const defaults = [
-  // Handgereedschap
   ['Dumbbells', 'Handgereedschap', 1, 1, 1, 0, 0],
   ['Barbell / Halterstang', 'Handgereedschap', 1, 1, 1, 0, 0],
   ['Kettlebells', 'Handgereedschap', 1, 1, 1, 0, 0],
@@ -60,7 +66,6 @@ const defaults = [
   ['Dip Belt', 'Handgereedschap', 0, 1, 1, 0, 0],
   ['Foam Roller', 'Handgereedschap', 0, 0, 0, 1, 0],
 
-  // Apparaten (Kracht)
   ['Bench Press', 'Apparaat', 1, 1, 1, 0, 0],
   ['Cable Machine / Pulley', 'Apparaat', 1, 1, 1, 0, 0],
   ['Leg Press', 'Apparaat', 1, 1, 1, 0, 0],
@@ -82,7 +87,6 @@ const defaults = [
   ['Hyperextension / Back Extension', 'Apparaat', 0, 1, 1, 0, 0],
   ['Ab Crunch Machine', 'Apparaat', 0, 1, 1, 0, 0],
 
-  // Cardio
   ['Loopband (Treadmill)', 'Cardio', 1, 0, 0, 1, 1],
   ['Roeimachine', 'Cardio', 1, 0, 0, 1, 1],
   ['Hometrainer / Fiets', 'Cardio', 1, 0, 0, 1, 1],
@@ -93,7 +97,6 @@ const defaults = [
   ['Spinningfiets', 'Cardio', 0, 0, 0, 1, 1]
 ];
 
-// Voeg ontbrekende standaardapparaten toe (ook bij een bestaande database)
 const existingNames = new Set(db.prepare('SELECT name FROM equipment').all().map(r => r.name));
 const insertEq = db.prepare(`
   INSERT INTO equipment (name, category, available, track_reps, track_kg, track_minutes, track_distance)
@@ -101,14 +104,11 @@ const insertEq = db.prepare(`
 `);
 const seedMissing = db.transaction((items) => {
   for (const item of items) {
-    if (!existingNames.has(item[0])) {
-      insertEq.run(...item);
-    }
+    if (!existingNames.has(item[0])) insertEq.run(...item);
   }
 });
 seedMissing(defaults);
 
-// Standaard templates vullen als tabel leeg is
 const tplCount = db.prepare('SELECT COUNT(*) as c FROM templates').get().c;
 if (tplCount === 0) {
   const eq = db.prepare('SELECT id, name FROM equipment').all();
@@ -175,32 +175,37 @@ app.get('/api/equipment/:id/logs', (req, res) => {
 });
 
 app.post('/api/logs', (req, res) => {
-  const { equipment_id, reps, kg, minutes, distance, notes } = req.body;
-  if (!equipment_id) return res.status(400).json({ error: 'equipment_id is verplicht' });
+  try {
+    const { equipment_id, reps, kg, minutes, distance, notes } = req.body;
+    if (!equipment_id) return res.status(400).json({ error: 'equipment_id is verplicht' });
 
-  const numReps = reps !== '' && reps !== undefined && reps !== null ? Number(reps) : null;
-  const numKg = kg !== '' && kg !== undefined && kg !== null ? Number(kg) : null;
-  const numMin = minutes !== '' && minutes !== undefined && minutes !== null ? Number(minutes) : null;
-  const numDist = distance !== '' && distance !== undefined && distance !== null ? Number(distance) : null;
+    const numReps = reps !== '' && reps !== undefined && reps !== null ? Number(reps) : null;
+    const numKg = kg !== '' && kg !== undefined && kg !== null ? Number(kg) : null;
+    const numMin = minutes !== '' && minutes !== undefined && minutes !== null ? Number(minutes) : null;
+    const numDist = distance !== '' && distance !== undefined && distance !== null ? Number(distance) : null;
 
-  const prev = db.prepare(`
-    SELECT COUNT(*) as cnt, MAX(kg) as max_kg, MAX(reps) as max_reps, MAX(distance) as max_dist
-    FROM logs WHERE equipment_id = ?
-  `).get(equipment_id);
+    const prev = db.prepare(`
+      SELECT COUNT(*) as cnt, MAX(kg) as max_kg, MAX(reps) as max_reps, MAX(distance) as max_dist
+      FROM logs WHERE equipment_id = ?
+    `).get(equipment_id);
 
-  let isPr = 0;
-  if (prev.cnt > 0) {
-    if (numKg !== null && (prev.max_kg === null || numKg > prev.max_kg)) isPr = 1;
-    else if (numDist !== null && (prev.max_dist === null || numDist > prev.max_dist)) isPr = 1;
-    else if (numKg === null && numDist === null && numReps !== null && (prev.max_reps === null || numReps > prev.max_reps)) isPr = 1;
+    let isPr = 0;
+    if (prev.cnt > 0) {
+      if (numKg !== null && (prev.max_kg === null || numKg > prev.max_kg)) isPr = 1;
+      else if (numDist !== null && (prev.max_dist === null || numDist > prev.max_dist)) isPr = 1;
+      else if (numKg === null && numDist === null && numReps !== null && (prev.max_reps === null || numReps > prev.max_reps)) isPr = 1;
+    }
+
+    const info = db.prepare(`
+      INSERT INTO logs (equipment_id, reps, kg, minutes, distance, notes, is_pr)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(equipment_id, numReps, numKg, numMin, numDist, notes || null, isPr);
+
+    res.status(201).json({ id: info.lastInsertRowid, is_pr: isPr });
+  } catch (err) {
+    console.error('Fout bij opslaan log:', err);
+    res.status(500).json({ error: err.message || 'Database fout' });
   }
-
-  const info = db.prepare(`
-    INSERT INTO logs (equipment_id, reps, kg, minutes, distance, notes, is_pr)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(equipment_id, numReps, numKg, numMin, numDist, notes || null, isPr);
-
-  res.status(201).json({ id: info.lastInsertRowid, is_pr: isPr });
 });
 
 app.delete('/api/logs/:id', (req, res) => {
@@ -331,5 +336,5 @@ app.get('/api/export/csv', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Gym Tracker v2.1 draait op http://localhost:${PORT}`);
+  console.log(`Gym Tracker v2.2 draait op http://localhost:${PORT}`);
 });
