@@ -1,6 +1,8 @@
 services:
   gym-tracker:
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: gym-tracker
     restart: unless-stopped
     ports:

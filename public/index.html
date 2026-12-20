@@ -3,34 +3,131 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#10b981" />
   <title>Gym Tracker</title>
+  <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    .heatmap-cell { width: 12px; height: 12px; border-radius: 3px; }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(16, 185, 129, 0.4); }
+      50% { border-color: rgba(16, 185, 129, 1); }
+    }
+    .timer-active { animation: pulse-border 2s infinite; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
-  <div class="max-w-4xl mx-auto p-4 sm:p-6">
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans pb-24">
+  <div class="max-w-5xl mx-auto p-4 sm:p-6">
+    <!-- Header -->
     <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6 border-b border-slate-800 pb-4">
-      <div>
-        <h1 class="text-2xl font-bold text-emerald-400">Gym Tracker</h1>
-        <p class="text-sm text-slate-400">Beheer je gym-apparatuur en log reps, kg, minuten &amp; afstand.</p>
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-xl font-bold">
+          🏋️
+        </div>
+        <div>
+          <h1 class="text-2xl font-bold text-emerald-400 leading-tight">Gym Tracker</h1>
+          <p class="text-xs text-slate-400">Progressie, PR's, templates &amp; rusttimer</p>
+        </div>
       </div>
-      <nav class="flex gap-2 bg-slate-900 p-1 rounded-lg border border-slate-800">
-        <button id="tabWorkout" class="px-4 py-2 rounded-md text-sm font-medium bg-emerald-500 text-slate-950 transition">
-          Training Loggen
+      <nav class="flex flex-wrap gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
+        <button id="tabWorkout" class="px-3.5 py-2 rounded-lg text-sm font-medium bg-emerald-500 text-slate-950 transition">
+          Training
         </button>
-        <button id="tabEquipment" class="px-4 py-2 rounded-md text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+        <button id="tabStats" class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          Statistieken
+        </button>
+        <button id="tabEquipment" class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           Mijn Gym
         </button>
       </nav>
     </header>
 
-    <section id="viewWorkout">
-      <div id="workoutList" class="grid gap-4 sm:grid-cols-2"></div>
-      <div id="emptyWorkout" class="hidden text-center py-12 text-slate-400 bg-slate-900 rounded-xl border border-slate-800">
-        Geen apparatuur aangevinkt. Ga naar <strong>Mijn Gym</strong> om apparatuur in te schakelen.
+    <!-- KPI Kaarten (altijd zichtbaar bovenaan) -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>Sets (7 dagen)</span><span>🔥</span>
+        </div>
+        <div id="kpiWeekLogs" class="text-2xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>Volume (30d)</span><span>⚡</span>
+        </div>
+        <div id="kpiVolume" class="text-2xl font-bold text-emerald-400 mt-1">0 kg</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>Huidige Streak</span><span>📅</span>
+        </div>
+        <div id="kpiStreak" class="text-2xl font-bold text-amber-400 mt-1">0 d</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>Personal Records</span><span>🏆</span>
+        </div>
+        <div id="kpiPrs" class="text-2xl font-bold text-yellow-400 mt-1">0</div>
       </div>
     </section>
 
+    <!-- Tab 1: Training Loggen -->
+    <section id="viewWorkout" class="space-y-4">
+      <!-- Template Filterbalk -->
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-slate-400 mr-1">Filter:</span>
+        <div id="templateFilterBar" class="flex flex-wrap gap-2"></div>
+      </div>
+
+      <div id="workoutList" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <div id="emptyWorkout" class="hidden text-center py-12 text-slate-400 bg-slate-900 rounded-xl border border-slate-800">
+        Geen apparatuur zichtbaar. Ga naar <strong>Mijn Gym</strong> om apparatuur in te schakelen of kies een ander filter.
+      </div>
+    </section>
+
+    <!-- Tab 2: Statistieken & Heatmap -->
+    <section id="viewStats" class="hidden space-y-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-semibold text-white">Activiteiten-heatmap (afgelopen 13 weken)</h2>
+          <div class="flex items-center gap-1.5 text-xs text-slate-400">
+            <span>Minder</span>
+            <span class="heatmap-cell bg-slate-800"></span>
+            <span class="heatmap-cell bg-emerald-900"></span>
+            <span class="heatmap-cell bg-emerald-600"></span>
+            <span class="heatmap-cell bg-emerald-400"></span>
+            <span>Meer</span>
+          </div>
+        </div>
+        <div id="heatmapGrid" class="flex gap-1 overflow-x-auto pb-2"></div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="font-semibold text-white mb-4">Meest gebruikte apparatuur (afgelopen 30 dagen)</h2>
+        <div class="h-64 relative">
+          <canvas id="topEquipmentChart"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h2 class="font-semibold text-white">Data Exporteren &amp; Back-up</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Download al je logs als Excel-vriendelijke CSV of volledige JSON-back-up.</p>
+        </div>
+        <div class="flex gap-2">
+          <a href="/api/export/csv" class="bg-slate-800 hover:bg-slate-700 text-slate-100 px-4 py-2 rounded-lg text-sm font-medium transition">
+            ⬇ CSV Export
+          </a>
+          <a href="/api/export/json" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-4 py-2 rounded-lg text-sm font-semibold transition">
+            ⬇ JSON Back-up
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Mijn Gym (Apparatuur & Templates) -->
     <section id="viewEquipment" class="hidden space-y-6">
+      <!-- Nieuw apparaat toevoegen -->
       <form id="addEquipmentForm" class="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
         <h2 class="text-lg font-semibold text-white">Nieuw apparaat of handgereedschap toevoegen</h2>
         <div class="grid sm:grid-cols-2 gap-3">
@@ -64,6 +161,7 @@
         </button>
       </form>
 
+      <!-- Lijst met aan/uit checkboxes -->
       <div class="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
         <div class="px-4 py-3 border-b border-slate-800 flex justify-between items-center">
           <h2 class="font-semibold">Aanwezig in mijn gym</h2>
@@ -71,26 +169,70 @@
         </div>
         <ul id="equipmentManageList" class="divide-y divide-slate-800"></ul>
       </div>
+
+      <!-- Trainingsschema's / Templates beheren -->
+      <div class="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
+        <h2 class="text-lg font-semibold text-white">Trainingsschema's (Templates)</h2>
+        <form id="addTemplateForm" class="space-y-3">
+          <input type="text" id="tplName" required placeholder="Naam schema (bijv. Push Day, Legs)"
+            class="w-full sm:w-80 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <div id="tplEquipmentCheckboxes" class="flex flex-wrap gap-2 text-xs"></div>
+          <button type="submit"
+            class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold px-4 py-2 rounded-lg text-sm transition">
+            + Schema opslaan
+          </button>
+        </form>
+        <ul id="templateManageList" class="divide-y divide-slate-800 border-t border-slate-800 pt-2"></ul>
+      </div>
     </section>
   </div>
 
-  <div id="logModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden">
+  <!-- Zwevende Rusttimer Balk -->
+  <div id="restTimerBar" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 border border-slate-700 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3 z-40">
+    <span class="text-xs text-slate-400 hidden sm:inline">⏱ Rusttimer:</span>
+    <span id="timerDisplay" class="font-mono font-bold text-emerald-400 text-lg min-w-[56px] text-center">00:00</span>
+    <div class="flex gap-1">
+      <button onclick="startTimer(60)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">60s</button>
+      <button onclick="startTimer(90)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">90s</button>
+      <button onclick="startTimer(120)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">120s</button>
+      <button onclick="stopTimer()" class="px-2 py-1 bg-slate-800 hover:bg-red-500/30 text-slate-300 rounded-lg text-xs" title="Stop">✕</button>
+    </div>
+  </div>
+
+  <!-- Modal om set te loggen, grafiek & historie te zien -->
+  <div id="logModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
       <div class="p-4 border-b border-slate-800 flex justify-between items-center">
-        <h3 id="modalTitle" class="text-lg font-bold text-emerald-400"></h3>
-        <button id="closeModal" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+        <div>
+          <h3 id="modalTitle" class="text-lg font-bold text-emerald-400"></h3>
+          <span id="modalSubtitle" class="text-xs text-slate-400"></span>
+        </div>
+        <button id="closeModal" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
       </div>
       <div class="p-4 overflow-y-auto space-y-5">
         <form id="logForm" class="space-y-3">
           <input type="hidden" id="logEquipmentId" />
           <div id="logFields" class="grid grid-cols-2 gap-3"></div>
-          <input type="text" id="logNotes" placeholder="Notitie (optioneel, bijv. PR!)"
+          <input type="text" id="logNotes" placeholder="Notitie (optioneel, bijv. zwaar, goeie vorm)"
             class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
-          <button type="submit"
-            class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 rounded-lg text-sm transition">
-            Opslaan
-          </button>
+          <div class="flex gap-2">
+            <button type="submit"
+              class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 rounded-lg text-sm transition">
+              Opslaan (+ Rusttimer)
+            </button>
+          </div>
         </form>
+
+        <!-- Progressiegrafiek -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wide">Progressie</h4>
+            <select id="chartMetricSelect" onchange="renderEquipmentChart()" class="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-200"></select>
+          </div>
+          <div class="h-44 relative">
+            <canvas id="equipmentChart"></canvas>
+          </div>
+        </div>
 
         <div>
           <h4 class="text-sm font-semibold text-slate-300 mb-2">Recente logs</h4>
@@ -98,6 +240,12 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- PR Toast -->
+  <div id="prToast" class="hidden fixed top-5 right-5 bg-amber-500 text-slate-950 font-bold px-4 py-3 rounded-xl shadow-2xl z-50 flex items-center gap-2">
+    <span class="text-xl">🏆</span>
+    <span>Nieuw Personal Record (PR)!</span>
   </div>
 
   <script src="app.js"></script>

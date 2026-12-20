@@ -12,6 +12,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Database initialiseren
 const db = new Database(DB_PATH);
 db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS equipment (
@@ -33,8 +34,15 @@ db.exec(`
     minutes REAL,
     distance REAL,
     notes TEXT,
+    is_pr INTEGER NOT NULL DEFAULT 0,
     logged_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (equipment_id) REFERENCES equipment (id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    equipment_ids TEXT NOT NULL DEFAULT '[]'
   );
 `);
 
@@ -63,22 +71,38 @@ if (count === 0) {
   insertMany(defaults);
 }
 
+// Standaard templates vullen als tabel leeg is
+const tplCount = db.prepare('SELECT COUNT(*) as c FROM templates').get().c;
+if (tplCount === 0) {
+  const eq = db.prepare('SELECT id, name FROM equipment').all();
+  const findIds = (names) => JSON.stringify(eq.filter(e => names.includes(e.name)).map(e => e.id));
+  const insertTpl = db.prepare('INSERT INTO templates (name, equipment_ids) VALUES (?, ?)');
+  insertTpl.run('Full Body', findIds(['Dumbbells', 'Bench Press', 'Leg Press', 'Cable Machine / Pulley']));
+  insertTpl.run('Cardio', findIds(['Loopband (Treadmill)', 'Roeimachine', 'Hometrainer / Fiets']));
+}
+
 // --- API Routes ---
 
+// Alle apparatuur ophalen (inclusief laatste log + PR count)
 app.get('/api/equipment', (req, res) => {
   const items = db.prepare(`
     SELECT e.*,
-      (SELECT reps FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC LIMIT 1) as last_reps,
-      (SELECT kg FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC LIMIT 1) as last_kg,
-      (SELECT minutes FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC LIMIT 1) as last_minutes,
-      (SELECT distance FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC LIMIT 1) as last_distance,
-      (SELECT logged_at FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC LIMIT 1) as last_logged_at
+      (SELECT reps FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_reps,
+      (SELECT kg FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_kg,
+      (SELECT minutes FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_minutes,
+      (SELECT distance FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_distance,
+      (SELECT logged_at FROM logs WHERE equipment_id = e.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_logged_at,
+      (SELECT COUNT(*) FROM logs WHERE equipment_id = e.id) as total_logs,
+      (SELECT MAX(kg) FROM logs WHERE equipment_id = e.id) as max_kg,
+      (SELECT MAX(distance) FROM logs WHERE equipment_id = e.id) as max_distance,
+      (SELECT MAX(reps) FROM logs WHERE equipment_id = e.id) as max_reps
     FROM equipment e
     ORDER BY e.category, e.name
   `).all();
   res.json(items);
 });
 
+// Nieuw apparaat toevoegen
 app.post('/api/equipment', (req, res) => {
   const { name, category, track_reps, track_kg, track_minutes, track_distance } = req.body;
   if (!name || !name.trim()) return res.status(400).json({ error: 'Naam is verplicht' });
@@ -97,47 +121,193 @@ app.post('/api/equipment', (req, res) => {
   res.status(201).json({ id: info.lastInsertRowid });
 });
 
+// Aan- of uitvinken of een apparaat aanwezig is in de gym
 app.patch('/api/equipment/:id/toggle', (req, res) => {
   const { available } = req.body;
   db.prepare('UPDATE equipment SET available = ? WHERE id = ?').run(available ? 1 : 0, req.params.id);
   res.json({ success: true });
 });
 
+// Apparaat verwijderen
 app.delete('/api/equipment/:id', (req, res) => {
   db.prepare('DELETE FROM equipment WHERE id = ?').run(req.params.id);
   res.json({ success: true });
 });
 
+// Logs voor één apparaat ophalen
 app.get('/api/equipment/:id/logs', (req, res) => {
   const logs = db.prepare(`
-    SELECT * FROM logs WHERE equipment_id = ? ORDER BY logged_at DESC LIMIT 50
+    SELECT * FROM logs WHERE equipment_id = ? ORDER BY logged_at DESC, id DESC LIMIT 100
   `).all(req.params.id);
   res.json(logs);
 });
 
+// Nieuwe workout/set loggen met automatische PR-detectie
 app.post('/api/logs', (req, res) => {
   const { equipment_id, reps, kg, minutes, distance, notes } = req.body;
   if (!equipment_id) return res.status(400).json({ error: 'equipment_id is verplicht' });
 
+  const numReps = reps !== '' && reps !== undefined && reps !== null ? Number(reps) : null;
+  const numKg = kg !== '' && kg !== undefined && kg !== null ? Number(kg) : null;
+  const numMin = minutes !== '' && minutes !== undefined && minutes !== null ? Number(minutes) : null;
+  const numDist = distance !== '' && distance !== undefined && distance !== null ? Number(distance) : null;
+
+  // Check PR t.o.v. eerdere logs voor dit apparaat
+  const prev = db.prepare(`
+    SELECT COUNT(*) as cnt, MAX(kg) as max_kg, MAX(reps) as max_reps, MAX(distance) as max_dist
+    FROM logs WHERE equipment_id = ?
+  `).get(equipment_id);
+
+  let isPr = 0;
+  if (prev.cnt > 0) {
+    if (numKg !== null && (prev.max_kg === null || numKg > prev.max_kg)) isPr = 1;
+    else if (numDist !== null && (prev.max_dist === null || numDist > prev.max_dist)) isPr = 1;
+    else if (numKg === null && numDist === null && numReps !== null && (prev.max_reps === null || numReps > prev.max_reps)) isPr = 1;
+  }
+
   const info = db.prepare(`
-    INSERT INTO logs (equipment_id, reps, kg, minutes, distance, notes)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(
-    equipment_id,
-    reps !== '' && reps !== undefined ? Number(reps) : null,
-    kg !== '' && kg !== undefined ? Number(kg) : null,
-    minutes !== '' && minutes !== undefined ? Number(minutes) : null,
-    distance !== '' && distance !== undefined ? Number(distance) : null,
-    notes || null
-  );
-  res.status(201).json({ id: info.lastInsertRowid });
+    INSERT INTO logs (equipment_id, reps, kg, minutes, distance, notes, is_pr)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(equipment_id, numReps, numKg, numMin, numDist, notes || null, isPr);
+
+  res.status(201).json({ id: info.lastInsertRowid, is_pr: isPr });
 });
 
+// Log verwijderen
 app.delete('/api/logs/:id', (req, res) => {
   db.prepare('DELETE FROM logs WHERE id = ?').run(req.params.id);
   res.json({ success: true });
 });
 
+// Dashboard statistieken (KPI's, streak, heatmap, volume per apparaat)
+app.get('/api/stats', (req, res) => {
+  const weekLogs = db.prepare(`
+    SELECT COUNT(*) as c FROM logs WHERE logged_at >= datetime('now', '-7 days')
+  `).get().c;
+
+  const totalVolume = db.prepare(`
+    SELECT COALESCE(SUM(COALESCE(reps, 1) * kg), 0) as vol
+    FROM logs WHERE kg IS NOT NULL AND logged_at >= datetime('now', '-30 days')
+  `).get().vol;
+
+  const prCount = db.prepare(`SELECT COUNT(*) as c FROM logs WHERE is_pr = 1`).get().c;
+  const activeEquipment = db.prepare(`SELECT COUNT(*) as c FROM equipment WHERE available = 1`).get().c;
+  const totalEquipment = db.prepare(`SELECT COUNT(*) as c FROM equipment`).get().c;
+
+  // Heatmap afgelopen 91 dagen (13 weken)
+  const heatmapRows = db.prepare(`
+    SELECT date(logged_at) as day, COUNT(*) as count
+    FROM logs
+    WHERE logged_at >= date('now', '-91 days')
+    GROUP BY date(logged_at)
+    ORDER BY day ASC
+  `).all();
+
+  const dayMap = {};
+  heatmapRows.forEach(r => { dayMap[r.day] = r.count; });
+
+  // Streak berekenen
+  let streak = 0;
+  const today = new Date();
+  for (let i = 0; i < 365; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    if (dayMap[key]) {
+      streak++;
+    } else if (i === 0) {
+      // Vandaag nog niet getraind verbreekt streak van gisteren niet
+      continue;
+    } else {
+      break;
+    }
+  }
+
+  // Volume / gebruik per apparaat (afgelopen 30 dagen)
+  const topEquipment = db.prepare(`
+    SELECT e.name, e.category, COUNT(l.id) as sets_count,
+           COALESCE(SUM(COALESCE(l.reps, 1) * COALESCE(l.kg, 0)), 0) as volume
+    FROM equipment e
+    LEFT JOIN logs l ON l.equipment_id = e.id AND l.logged_at >= datetime('now', '-30 days')
+    WHERE e.available = 1
+    GROUP BY e.id
+    ORDER BY sets_count DESC, volume DESC
+    LIMIT 8
+  `).all();
+
+  res.json({
+    week_logs: weekLogs,
+    total_volume_30d: Math.round(totalVolume),
+    pr_count: prCount,
+    streak,
+    active_equipment: activeEquipment,
+    total_equipment: totalEquipment,
+    heatmap: dayMap,
+    top_equipment: topEquipment
+  });
+});
+
+// Templates API
+app.get('/api/templates', (req, res) => {
+  const rows = db.prepare('SELECT * FROM templates ORDER BY name').all();
+  res.json(rows.map(r => ({
+    id: r.id,
+    name: r.name,
+    equipment_ids: JSON.parse(r.equipment_ids || '[]')
+  })));
+});
+
+app.post('/api/templates', (req, res) => {
+  const { name, equipment_ids } = req.body;
+  if (!name || !name.trim()) return res.status(400).json({ error: 'Naam is verplicht' });
+  const info = db.prepare('INSERT INTO templates (name, equipment_ids) VALUES (?, ?)').run(
+    name.trim(),
+    JSON.stringify(Array.isArray(equipment_ids) ? equipment_ids : [])
+  );
+  res.status(201).json({ id: info.lastInsertRowid });
+});
+
+app.delete('/api/templates/:id', (req, res) => {
+  db.prepare('DELETE FROM templates WHERE id = ?').run(req.params.id);
+  res.json({ success: true });
+});
+
+// Export CSV / JSON
+app.get('/api/export/json', (req, res) => {
+  const data = {
+    exported_at: new Date().toISOString(),
+    equipment: db.prepare('SELECT * FROM equipment').all(),
+    logs: db.prepare('SELECT * FROM logs ORDER BY logged_at DESC').all(),
+    templates: db.prepare('SELECT * FROM templates').all()
+  };
+  res.setHeader('Content-Disposition', 'attachment; filename="gym-tracker-backup.json"');
+  res.setHeader('Content-Type', 'application/json');
+  res.send(JSON.stringify(data, null, 2));
+});
+
+app.get('/api/export/csv', (req, res) => {
+  const rows = db.prepare(`
+    SELECT l.id, e.name as equipment, e.category, l.reps, l.kg, l.minutes, l.distance, l.is_pr, l.notes, l.logged_at
+    FROM logs l
+    JOIN equipment e ON e.id = l.equipment_id
+    ORDER BY l.logged_at DESC
+  `).all();
+
+  const header = 'ID,Apparaat,Categorie,Reps,KG,Minuten,Afstand_km,PR,Notities,Datum';
+  const escapeCsv = (val) => {
+    if (val === null || val === undefined) return '';
+    const s = String(val).replace(/"/g, '""');
+    return /[",\n]/.test(s) ? `"${s}"` : s;
+  };
+  const lines = rows.map(r => [
+    r.id, r.equipment, r.category, r.reps, r.kg, r.minutes, r.distance, r.is_pr ? 'JA' : 'NEE', r.notes, r.logged_at
+  ].map(escapeCsv).join(','));
+
+  res.setHeader('Content-Disposition', 'attachment; filename="gym-tracker-logs.csv"');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.send([header, ...lines].join('\n'));
+});
+
 app.listen(PORT, () => {
-  console.log(`Fitness Tracker draait op http://localhost:${PORT}`);
+  console.log(`Gym Tracker v2.0 draait op http://localhost:${PORT}`);
 });

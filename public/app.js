@@ -1,32 +1,129 @@
 let equipment = [];
+let templates = [];
+let activeTemplateId = 'ALL';
 let activeEquipment = null;
+let currentLogs = [];
+let equipmentChartInstance = null;
+let topEquipmentChartInstance = null;
 
-const tabWorkout = document.getElementById('tabWorkout');
-const tabEquipment = document.getElementById('tabEquipment');
-const viewWorkout = document.getElementById('viewWorkout');
-const viewEquipment = document.getElementById('viewEquipment');
+// Timer state
+let timerInterval = null;
+let timerSecondsLeft = 0;
 
-tabWorkout.addEventListener('click', () => switchTab('workout'));
-tabEquipment.addEventListener('click', () => switchTab('equipment'));
-
-function switchTab(tab) {
-  const isWorkout = tab === 'workout';
-  viewWorkout.classList.toggle('hidden', !isWorkout);
-  viewEquipment.classList.toggle('hidden', isWorkout);
-
-  tabWorkout.className = isWorkout
-    ? 'px-4 py-2 rounded-md text-sm font-medium bg-emerald-500 text-slate-950 transition'
-    : 'px-4 py-2 rounded-md text-sm font-medium text-slate-300 hover:bg-slate-800 transition';
-  tabEquipment.className = !isWorkout
-    ? 'px-4 py-2 rounded-md text-sm font-medium bg-emerald-500 text-slate-950 transition'
-    : 'px-4 py-2 rounded-md text-sm font-medium text-slate-300 hover:bg-slate-800 transition';
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-async function fetchEquipment() {
-  const res = await fetch('/api/equipment');
-  equipment = await res.json();
+// Tabs
+const tabs = {
+  workout: { btn: document.getElementById('tabWorkout'), view: document.getElementById('viewWorkout') },
+  stats: { btn: document.getElementById('tabStats'), view: document.getElementById('viewStats') },
+  equipment: { btn: document.getElementById('tabEquipment'), view: document.getElementById('viewEquipment') }
+};
+
+Object.keys(tabs).forEach(key => {
+  tabs[key].btn.addEventListener('click', () => switchTab(key));
+});
+
+function switchTab(activeKey) {
+  Object.keys(tabs).forEach(key => {
+    const isActive = key === activeKey;
+    tabs[key].view.classList.toggle('hidden', !isActive);
+    tabs[key].btn.className = isActive
+      ? 'px-3.5 py-2 rounded-lg text-sm font-medium bg-emerald-500 text-slate-950 transition'
+      : 'px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition';
+  });
+  if (activeKey === 'stats') loadStats();
+}
+
+function getCategoryStyle(category) {
+  switch (category) {
+    case 'Apparaat': return { badge: 'bg-sky-500/15 text-sky-400 border-sky-500/30', icon: '⚙️' };
+    case 'Handgereedschap': return { badge: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30', icon: '🏋️' };
+    case 'Cardio': return { badge: 'bg-purple-500/15 text-purple-400 border-purple-500/30', icon: '🏃' };
+    default: return { badge: 'bg-slate-700/40 text-slate-300 border-slate-600/40', icon: '🔹' };
+  }
+}
+
+async function fetchAll() {
+  const [eqRes, tplRes] = await Promise.all([
+    fetch('/api/equipment'),
+    fetch('/api/templates')
+  ]);
+  equipment = await eqRes.json();
+  templates = await tplRes.json();
+  renderTemplateFilterBar();
   renderWorkoutView();
   renderEquipmentManageView();
+  renderTemplateManageView();
+  loadStats();
+}
+
+async function loadStats() {
+  const res = await fetch('/api/stats');
+  const s = await res.json();
+  document.getElementById('kpiWeekLogs').textContent = s.week_logs;
+  document.getElementById('kpiVolume').textContent = `${s.total_volume_30d.toLocaleString('nl-NL')} kg`;
+  document.getElementById('kpiStreak').textContent = `${s.streak} d`;
+  document.getElementById('kpiPrs').textContent = s.pr_count;
+
+  renderHeatmap(s.heatmap);
+  renderTopEquipmentChart(s.top_equipment);
+}
+
+function renderHeatmap(dayMap) {
+  const grid = document.getElementById('heatmapGrid');
+  if (!grid) return;
+  const today = new Date();
+  const weeks = 13;
+  let html = '';
+
+  for (let w = weeks - 1; w >= 0; w--) {
+    html += '<div class="flex flex-col gap-1">';
+    for (let d = 6; d >= 0; d--) {
+      const date = new Date(today);
+      date.setDate(today.getDate() - (w * 7 + d));
+      const key = date.toISOString().slice(0, 10);
+      const count = dayMap[key] || 0;
+      let color = 'bg-slate-800';
+      if (count >= 6) color = 'bg-emerald-400';
+      else if (count >= 3) color = 'bg-emerald-600';
+      else if (count >= 1) color = 'bg-emerald-900';
+      html += `<div class="heatmap-cell ${color}" title="${key}: ${count} sets"></div>`;
+    }
+    html += '</div>';
+  }
+  grid.innerHTML = html;
+}
+
+function renderTopEquipmentChart(items) {
+  const ctx = document.getElementById('topEquipmentChart');
+  if (!ctx) return;
+  if (topEquipmentChartInstance) topEquipmentChartInstance.destroy();
+
+  topEquipmentChartInstance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: items.map(i => i.name),
+      datasets: [{
+        label: 'Aantal sets (30 dagen)',
+        data: items.map(i => i.sets_count),
+        backgroundColor: 'rgba(16, 185, 129, 0.7)',
+        borderColor: '#10b981',
+        borderWidth: 1,
+        borderRadius: 6
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { color: '#94a3b8', stepSize: 1 }, grid: { color: '#1e293b' } }
+      }
+    }
+  });
 }
 
 function formatSummary(item) {
@@ -38,10 +135,36 @@ function formatSummary(item) {
   return parts.length ? parts.join(' • ') : 'Nog niets gelogd';
 }
 
+function renderTemplateFilterBar() {
+  const bar = document.getElementById('templateFilterBar');
+  const btnClass = (active) => active
+    ? 'px-3 py-1 rounded-full text-xs font-medium bg-emerald-500 text-slate-950 transition'
+    : 'px-3 py-1 rounded-full text-xs font-medium bg-slate-900 border border-slate-700 text-slate-300 hover:border-emerald-500 transition';
+
+  let html = `<button onclick="setTemplateFilter('ALL')" class="${btnClass(activeTemplateId === 'ALL')}">Alles</button>`;
+  templates.forEach(t => {
+    html += `<button onclick="setTemplateFilter(${t.id})" class="${btnClass(activeTemplateId === t.id)}">${t.name}</button>`;
+  });
+  bar.innerHTML = html;
+}
+
+function setTemplateFilter(id) {
+  activeTemplateId = id;
+  renderTemplateFilterBar();
+  renderWorkoutView();
+}
+
 function renderWorkoutView() {
   const list = document.getElementById('workoutList');
   const empty = document.getElementById('emptyWorkout');
-  const available = equipment.filter(e => e.available === 1);
+  let available = equipment.filter(e => e.available === 1);
+
+  if (activeTemplateId !== 'ALL') {
+    const tpl = templates.find(t => t.id === activeTemplateId);
+    if (tpl) {
+      available = available.filter(e => tpl.equipment_ids.includes(e.id));
+    }
+  }
 
   if (available.length === 0) {
     list.innerHTML = '';
@@ -50,22 +173,55 @@ function renderWorkoutView() {
   }
 
   empty.classList.add('hidden');
-  list.innerHTML = available.map(item => `
-    <div class="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl p-4 flex flex-col justify-between transition">
-      <div>
-        <div class="flex justify-between items-start gap-2">
-          <h3 class="font-semibold text-white text-base">${item.name}</h3>
-          <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300">${item.category}</span>
+  list.innerHTML = available.map(item => {
+    const style = getCategoryStyle(item.category);
+    const hasLast = item.last_logged_at != null;
+    return `
+      <div class="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl p-4 flex flex-col justify-between transition">
+        <div>
+          <div class="flex justify-between items-start gap-2">
+            <h3 class="font-semibold text-white text-base leading-snug">${item.name}</h3>
+            <span class="text-[11px] px-2 py-0.5 rounded-full border ${style.badge} whitespace-nowrap">${style.icon} ${item.category}</span>
+          </div>
+          <p class="text-sm text-emerald-400 font-medium mt-2">${formatSummary(item)}</p>
+          ${hasLast ? `<p class="text-xs text-slate-500 mt-1">Laatst: ${new Date(item.last_logged_at + 'Z').toLocaleString('nl-NL')}</p>` : ''}
         </div>
-        <p class="text-sm text-emerald-400 mt-2">${formatSummary(item)}</p>
-        ${item.last_logged_at ? `<p class="text-xs text-slate-500 mt-1">Laatst: ${new Date(item.last_logged_at + 'Z').toLocaleString('nl-NL')}</p>` : ''}
+        <div class="mt-4 flex gap-2">
+          <button onclick="openLogModal(${item.id})"
+            class="flex-1 bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 font-medium py-2 rounded-lg text-xs transition">
+            + Loggen &amp; grafiek
+          </button>
+          ${hasLast ? `
+            <button onclick="quickRepeatSet(${item.id})" title="Herhaal vorige set"
+              class="px-3 bg-emerald-500/15 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 border border-emerald-500/30 font-semibold py-2 rounded-lg text-xs transition">
+              +1 set
+            </button>
+          ` : ''}
+        </div>
       </div>
-      <button onclick="openLogModal(${item.id})"
-        class="mt-4 w-full bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 font-medium py-2 rounded-lg text-sm transition">
-        + Set loggen / historie
-      </button>
-    </div>
-  `).join('');
+    `;
+  }).join('');
+}
+
+async function quickRepeatSet(id) {
+  const item = equipment.find(e => e.id === id);
+  if (!item) return;
+  const res = await fetch('/api/logs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      equipment_id: id,
+      reps: item.last_reps,
+      kg: item.last_kg,
+      minutes: item.last_minutes,
+      distance: item.last_distance,
+      notes: 'Herhaalde set'
+    })
+  });
+  const result = await res.json();
+  if (result.is_pr) showPrToast();
+  startTimer(90);
+  fetchAll();
 }
 
 function renderEquipmentManageView() {
@@ -91,19 +247,56 @@ function renderEquipmentManageView() {
   `).join('');
 }
 
+function renderTemplateManageView() {
+  const eqBox = document.getElementById('tplEquipmentCheckboxes');
+  eqBox.innerHTML = equipment.filter(e => e.available === 1).map(e => `
+    <label class="flex items-center gap-1.5 bg-slate-950 border border-slate-700 px-2.5 py-1.5 rounded-lg cursor-pointer hover:border-sky-500">
+      <input type="checkbox" class="tpl-eq-cb accent-sky-500" value="${e.id}" />
+      <span>${e.name}</span>
+    </label>
+  `).join('');
+
+  const list = document.getElementById('templateManageList');
+  if (!templates.length) {
+    list.innerHTML = '<li class="py-2 text-xs text-slate-500">Nog geen schema’s aangemaakt.</li>';
+    return;
+  }
+  list.innerHTML = templates.map(t => {
+    const names = t.equipment_ids
+      .map(id => equipment.find(e => e.id === id)?.name)
+      .filter(Boolean)
+      .join(', ');
+    return `
+      <li class="py-2.5 flex items-center justify-between gap-2">
+        <div>
+          <div class="font-medium text-sm text-white">${t.name}</div>
+          <div class="text-xs text-slate-400">${names || 'Geen apparatuur geselecteerd'}</div>
+        </div>
+        <button onclick="deleteTemplate(${t.id})" class="text-slate-500 hover:text-red-400 text-sm px-2">✕</button>
+      </li>
+    `;
+  }).join('');
+}
+
 async function toggleEquipment(id, available) {
   await fetch(`/api/equipment/${id}/toggle`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ available })
   });
-  fetchEquipment();
+  fetchAll();
 }
 
 async function deleteEquipment(id) {
   if (!confirm('Weet je zeker dat je dit apparaat en alle bijbehorende logs wilt verwijderen?')) return;
   await fetch(`/api/equipment/${id}`, { method: 'DELETE' });
-  fetchEquipment();
+  fetchAll();
+}
+
+async function deleteTemplate(id) {
+  await fetch(`/api/templates/${id}`, { method: 'DELETE' });
+  if (activeTemplateId === id) activeTemplateId = 'ALL';
+  fetchAll();
 }
 
 document.getElementById('addEquipmentForm').addEventListener('submit', async (e) => {
@@ -124,9 +317,23 @@ document.getElementById('addEquipmentForm').addEventListener('submit', async (e)
   e.target.reset();
   document.getElementById('trackReps').checked = true;
   document.getElementById('trackKg').checked = true;
-  fetchEquipment();
+  fetchAll();
 });
 
+document.getElementById('addTemplateForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = document.getElementById('tplName').value;
+  const equipment_ids = Array.from(document.querySelectorAll('.tpl-eq-cb:checked')).map(cb => Number(cb.value));
+  await fetch('/api/templates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, equipment_ids })
+  });
+  e.target.reset();
+  fetchAll();
+});
+
+// Modal logica
 const modal = document.getElementById('logModal');
 document.getElementById('closeModal').addEventListener('click', () => modal.classList.add('hidden'));
 
@@ -135,6 +342,7 @@ async function openLogModal(id) {
   if (!activeEquipment) return;
 
   document.getElementById('modalTitle').textContent = activeEquipment.name;
+  document.getElementById('modalSubtitle').textContent = activeEquipment.category;
   document.getElementById('logEquipmentId').value = id;
   document.getElementById('logNotes').value = '';
 
@@ -153,34 +361,87 @@ async function openLogModal(id) {
     fields.innerHTML += `<input type="number" step="0.01" id="inputDistance" placeholder="Afstand (km)" value="${activeEquipment.last_distance ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
   }
 
+  // Grafiek opties vullen
+  const sel = document.getElementById('chartMetricSelect');
+  sel.innerHTML = '';
+  if (activeEquipment.track_kg) sel.innerHTML += `<option value="kg">KG</option>`;
+  if (activeEquipment.track_reps && activeEquipment.track_kg) sel.innerHTML += `<option value="volume">Volume (reps×kg)</option>`;
+  if (activeEquipment.track_reps) sel.innerHTML += `<option value="reps">Reps</option>`;
+  if (activeEquipment.track_distance) sel.innerHTML += `<option value="distance">Afstand (km)</option>`;
+  if (activeEquipment.track_minutes) sel.innerHTML += `<option value="minutes">Minuten</option>`;
+
   await loadHistory(id);
   modal.classList.remove('hidden');
 }
 
 async function loadHistory(id) {
   const res = await fetch(`/api/equipment/${id}/logs`);
-  const logs = await res.json();
+  currentLogs = await res.json();
   const ul = document.getElementById('logHistory');
-  if (!logs.length) {
+  if (!currentLogs.length) {
     ul.innerHTML = '<li class="text-slate-500">Nog geen historie voor dit apparaat.</li>';
-    return;
+  } else {
+    ul.innerHTML = currentLogs.map(l => {
+      const parts = [];
+      if (l.reps != null) parts.push(`${l.reps} reps`);
+      if (l.kg != null) parts.push(`${l.kg} kg`);
+      if (l.minutes != null) parts.push(`${l.minutes} min`);
+      if (l.distance != null) parts.push(`${l.distance} km`);
+      return `
+        <li class="bg-slate-950 border ${l.is_pr ? 'border-amber-500/50' : 'border-slate-800'} rounded-lg px-3 py-2 flex justify-between items-center">
+          <div>
+            <div class="text-slate-100 font-medium flex items-center gap-2">
+              <span>${parts.join(' • ') || '-'}</span>
+              ${l.is_pr ? '<span class="text-[10px] bg-amber-500 text-slate-950 font-bold px-1.5 py-0.5 rounded">🏆 PR</span>' : ''}
+            </div>
+            <div class="text-xs text-slate-500">${new Date(l.logged_at + 'Z').toLocaleString('nl-NL')} ${l.notes ? `— ${l.notes}` : ''}</div>
+          </div>
+          <button onclick="deleteLog(${l.id}, ${id})" class="text-slate-500 hover:text-red-400 text-xs">✕</button>
+        </li>
+      `;
+    }).join('');
   }
-  ul.innerHTML = logs.map(l => {
-    const parts = [];
-    if (l.reps != null) parts.push(`${l.reps} reps`);
-    if (l.kg != null) parts.push(`${l.kg} kg`);
-    if (l.minutes != null) parts.push(`${l.minutes} min`);
-    if (l.distance != null) parts.push(`${l.distance} km`);
-    return `
-      <li class="bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 flex justify-between items-center">
-        <div>
-          <div class="text-slate-100 font-medium">${parts.join(' • ') || '-'}</div>
-          <div class="text-xs text-slate-500">${new Date(l.logged_at + 'Z').toLocaleString('nl-NL')} ${l.notes ? `— ${l.notes}` : ''}</div>
-        </div>
-        <button onclick="deleteLog(${l.id}, ${id})" class="text-slate-500 hover:text-red-400 text-xs">✕</button>
-      </li>
-    `;
-  }).join('');
+  renderEquipmentChart();
+}
+
+function renderEquipmentChart() {
+  const ctx = document.getElementById('equipmentChart');
+  if (!ctx) return;
+  if (equipmentChartInstance) equipmentChartInstance.destroy();
+
+  const metric = document.getElementById('chartMetricSelect').value;
+  const chrono = [...currentLogs].reverse().slice(-20);
+  const labels = chrono.map(l => new Date(l.logged_at + 'Z').toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit' }));
+  const data = chrono.map(l => {
+    if (metric === 'volume') return (l.reps || 1) * (l.kg || 0);
+    return l[metric] ?? null;
+  });
+
+  equipmentChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: metric.toUpperCase(),
+        data,
+        borderColor: '#10b981',
+        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+        fill: true,
+        tension: 0.35,
+        pointRadius: 4,
+        pointBackgroundColor: chrono.map(l => l.is_pr ? '#f59e0b' : '#10b981')
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+        y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#1e293b' } }
+      }
+    }
+  });
 }
 
 document.getElementById('logForm').addEventListener('submit', async (e) => {
@@ -193,19 +454,69 @@ document.getElementById('logForm').addEventListener('submit', async (e) => {
     distance: document.getElementById('inputDistance')?.value,
     notes: document.getElementById('logNotes').value
   };
-  await fetch('/api/logs', {
+  const res = await fetch('/api/logs', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
-  await fetchEquipment();
+  const result = await res.json();
+  if (result.is_pr) showPrToast();
+  startTimer(90);
+  await fetchAll();
   await loadHistory(payload.equipment_id);
 });
 
 async function deleteLog(logId, equipmentId) {
   await fetch(`/api/logs/${logId}`, { method: 'DELETE' });
-  await fetchEquipment();
+  await fetchAll();
   await loadHistory(equipmentId);
 }
 
-fetchEquipment();
+// Rusttimer functies
+function updateTimerDisplay() {
+  const m = String(Math.floor(timerSecondsLeft / 60)).padStart(2, '0');
+  const s = String(timerSecondsLeft % 60).padStart(2, '0');
+  document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+}
+
+function startTimer(seconds) {
+  clearInterval(timerInterval);
+  timerSecondsLeft = seconds;
+  updateTimerDisplay();
+  const bar = document.getElementById('restTimerBar');
+  bar.classList.add('timer-active');
+
+  timerInterval = setInterval(() => {
+    timerSecondsLeft--;
+    updateTimerDisplay();
+    if (timerSecondsLeft <= 0) {
+      clearInterval(timerInterval);
+      bar.classList.remove('timer-active');
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+      } catch (e) {}
+    }
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timerInterval);
+  timerSecondsLeft = 0;
+  updateTimerDisplay();
+  document.getElementById('restTimerBar').classList.remove('timer-active');
+}
+
+function showPrToast() {
+  const toast = document.getElementById('prToast');
+  toast.classList.remove('hidden');
+  setTimeout(() => toast.classList.add('hidden'), 3500);
+}
+
+fetchAll();
