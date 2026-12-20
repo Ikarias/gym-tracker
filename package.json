@@ -1,7 +1,7 @@
 {
   "name": "gym-tracker",
-  "version": "2.9.0",
-  "description": "Grafische zelf-gehoste Fitness Tracker met apparaat-afbeeldingen, DuckDuckGo Search uitleglinks, heatmap ma-zo, flexibele rusttimer, KPI's, Chart.js, PR-detectie, templates en PWA",
+  "version": "3.0.0",
+  "description": "Grafische zelf-gehoste Fitness Tracker met apparaat-afbeeldingen, Google AI Mode uitleglinks, heatmap ma-zo, flexibele rusttimer, KPI's, Chart.js, PR-detectie, templates en PWA",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
