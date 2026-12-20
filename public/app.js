@@ -15,10 +15,10 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js?v=2.5').catch(() => {});
 }
 
-// Bouw directe Google AI Mode / AI Overzicht link met de vraag over het apparaat
+// Bouw reguliere Google Search link met de vraag over het apparaat
 function getAiGuideUrl(name) {
   const prompt = `Leg uit hoe je het fitnessapparaat '${name}' veilig en effectief gebruikt, inclusief juiste houding, stap-voor-stap uitvoering, getrainde spiergroepen en veelgemaakte fouten.`;
-  return `https://www.google.com/search?q=${encodeURIComponent(prompt)}&udm=50`;
+  return `https://www.google.com/search?q=${encodeURIComponent(prompt)}`;
 }
 
 function updateTimerButtonsUI() {
@@ -300,9 +300,9 @@ function renderWorkoutView() {
             <div class="flex items-start justify-between gap-2">
               <h3 class="font-semibold text-white text-base leading-snug">${item.name}</h3>
               <a href="${aiUrl}" target="_blank" rel="noopener noreferrer"
-                title="Bekijk uitleg in Google AI Mode / Overzicht"
+                title="Zoek uitleg in Google"
                 class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-medium transition shrink-0 mt-0.5">
-                ✨ Uitleg
+                🔍 Uitleg
               </a>
             </div>
             <p class="text-sm text-emerald-400 font-medium mt-1">${formatSummary(item)}</p>
@@ -382,9 +382,9 @@ function renderEquipmentManageView() {
             <span class="font-medium ${item.available ? 'text-white' : 'text-slate-500 line-through'} truncate">${item.name}</span>
             <a href="${getAiGuideUrl(item.name)}" target="_blank" rel="noopener noreferrer"
               onclick="event.stopPropagation()"
-              title="Bekijk uitleg in Google AI Mode / Overzicht"
+              title="Zoek uitleg in Google"
               class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-medium transition shrink-0">
-              ✨ Uitleg
+              🔍 Uitleg
             </a>
           </div>
           <div class="text-xs text-slate-400">${item.category}</div>
