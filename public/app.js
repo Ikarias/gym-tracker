@@ -12,13 +12,13 @@ let timerSecondsLeft = 0;
 let preferredTimerSeconds = Number(localStorage.getItem('gym_tracker_timer_sec')) || 120;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=2.4').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=2.5').catch(() => {});
 }
 
-// Bouw directe Gemini-link met uitlegvraag over het apparaat
-function getGeminiGuideUrl(name) {
+// Bouw directe Google AI Mode / AI Overzicht link met de vraag over het apparaat
+function getAiGuideUrl(name) {
   const prompt = `Leg uit hoe je het fitnessapparaat '${name}' veilig en effectief gebruikt, inclusief juiste houding, stap-voor-stap uitvoering, getrainde spiergroepen en veelgemaakte fouten.`;
-  return `https://gemini.google.com/app?q=${encodeURIComponent(prompt)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(prompt)}&udm=50`;
 }
 
 function updateTimerButtonsUI() {
@@ -288,7 +288,7 @@ function renderWorkoutView() {
     const style = getCategoryStyle(item.category);
     const hasLast = item.last_logged_at != null;
     const svg = getEquipmentSvg(item.name, item.category, 108, 68);
-    const geminiUrl = getGeminiGuideUrl(item.name);
+    const aiUrl = getAiGuideUrl(item.name);
     return `
       <div class="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl overflow-hidden flex flex-col justify-between transition">
         <div class="h-24 bg-slate-950/90 border-b border-slate-800 flex items-center justify-center relative">
@@ -299,8 +299,8 @@ function renderWorkoutView() {
           <div>
             <div class="flex items-start justify-between gap-2">
               <h3 class="font-semibold text-white text-base leading-snug">${item.name}</h3>
-              <a href="${geminiUrl}" target="_blank" rel="noopener noreferrer"
-                title="Bekijk uitleg in Gemini"
+              <a href="${aiUrl}" target="_blank" rel="noopener noreferrer"
+                title="Bekijk uitleg in Google AI Mode / Overzicht"
                 class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-medium transition shrink-0 mt-0.5">
                 ✨ Uitleg
               </a>
@@ -380,9 +380,9 @@ function renderEquipmentManageView() {
         <div class="min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
             <span class="font-medium ${item.available ? 'text-white' : 'text-slate-500 line-through'} truncate">${item.name}</span>
-            <a href="${getGeminiGuideUrl(item.name)}" target="_blank" rel="noopener noreferrer"
+            <a href="${getAiGuideUrl(item.name)}" target="_blank" rel="noopener noreferrer"
               onclick="event.stopPropagation()"
-              title="Bekijk uitleg in Gemini"
+              title="Bekijk uitleg in Google AI Mode / Overzicht"
               class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-medium transition shrink-0">
               ✨ Uitleg
             </a>
@@ -491,7 +491,7 @@ async function openLogModal(id) {
   document.getElementById('logError').classList.add('hidden');
   document.getElementById('modalIllustration').innerHTML = getEquipmentSvg(activeEquipment.name, activeEquipment.category, 56, 36);
   document.getElementById('modalTitle').textContent = activeEquipment.name;
-  document.getElementById('modalGeminiLink').href = getGeminiGuideUrl(activeEquipment.name);
+  document.getElementById('modalAiGuideLink').href = getAiGuideUrl(activeEquipment.name);
   document.getElementById('modalSubtitle').textContent = activeEquipment.category;
   document.getElementById('logEquipmentId').value = id;
   document.getElementById('logNotes').value = '';
