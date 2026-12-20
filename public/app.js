@@ -12,13 +12,12 @@ let timerSecondsLeft = 0;
 let preferredTimerSeconds = Number(localStorage.getItem('gym_tracker_timer_sec')) || 120;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=2.5').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=2.7').catch(() => {});
 }
 
-// Bouw reguliere Google Search link met de vraag over het apparaat
+// Bouw korte Google AI Mode / Search link op basis van de apparaatnaam (zoals het Bench Press-voorbeeld)
 function getAiGuideUrl(name) {
-  const prompt = `Leg uit hoe je het fitnessapparaat '${name}' veilig en effectief gebruikt, inclusief juiste houding, stap-voor-stap uitvoering, getrainde spiergroepen en veelgemaakte fouten.`;
-  return `https://www.google.com/search?q=${encodeURIComponent(prompt)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(name)}&udm=50&newwindow=1&ntc=1`;
 }
 
 function updateTimerButtonsUI() {
