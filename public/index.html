@@ -4,12 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#10b981" />
-  <title>Gym Tracker v2.2</title>
+  <title>Gym Tracker v2.3</title>
   <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <style>
-    .heatmap-cell { width: 12px; height: 12px; border-radius: 3px; }
+    .heatmap-cell { width: 14px; height: 14px; border-radius: 3px; }
+    .heatmap-label { height: 14px; line-height: 14px; font-size: 10px; }
     @keyframes pulse-border {
       0%, 100% { border-color: rgba(16, 185, 129, 0.4); }
       50% { border-color: rgba(16, 185, 129, 1); }
@@ -98,7 +99,19 @@
             <span>Meer</span>
           </div>
         </div>
-        <div id="heatmapGrid" class="flex gap-1 overflow-x-auto pb-2"></div>
+        <div class="flex items-start gap-2 overflow-x-auto pb-2">
+          <!-- Daglabels ma-zo -->
+          <div class="flex flex-col gap-1 text-slate-400 font-medium pr-1 select-none shrink-0">
+            <div class="heatmap-label">ma</div>
+            <div class="heatmap-label">di</div>
+            <div class="heatmap-label">wo</div>
+            <div class="heatmap-label">do</div>
+            <div class="heatmap-label">vr</div>
+            <div class="heatmap-label">za</div>
+            <div class="heatmap-label">zo</div>
+          </div>
+          <div id="heatmapGrid" class="flex gap-1"></div>
+        </div>
       </div>
 
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
@@ -190,11 +203,11 @@
   <!-- Zwevende Rusttimer Balk -->
   <div id="restTimerBar" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 border border-slate-700 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3 z-40">
     <span class="text-xs text-slate-400 hidden sm:inline">⏱ Rusttimer:</span>
-    <span id="timerDisplay" class="font-mono font-bold text-emerald-400 text-lg min-w-[56px] text-center">00:00</span>
+    <span id="timerDisplay" class="font-mono font-bold text-emerald-400 text-lg min-w-[56px] text-center">02:00</span>
     <div class="flex gap-1">
-      <button onclick="startTimer(60)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">60s</button>
-      <button onclick="startTimer(90)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">90s</button>
-      <button onclick="startTimer(120)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">120s</button>
+      <button id="timerBtn60" onclick="startTimer(60)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">60s</button>
+      <button id="timerBtn90" onclick="startTimer(90)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">90s</button>
+      <button id="timerBtn120" onclick="startTimer(120)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs">120s</button>
       <button onclick="stopTimer()" class="px-2 py-1 bg-slate-800 hover:bg-red-500/30 text-slate-300 rounded-lg text-xs" title="Stop">✕</button>
     </div>
   </div>
@@ -218,10 +231,16 @@
           <div id="logFields" class="grid grid-cols-2 gap-3"></div>
           <input type="text" id="logNotes" placeholder="Notitie (optioneel, bijv. zwaar, goeie vorm)"
             class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
-          <button type="submit" id="saveLogBtn"
-            class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 rounded-lg text-sm transition">
-            Opslaan (+ Rusttimer)
-          </button>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btnAddOnly" onclick="submitLog(false)"
+              class="bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 font-semibold py-2.5 rounded-lg text-sm transition">
+              Voeg toe
+            </button>
+            <button type="button" id="btnAddAndTimer" onclick="submitLog(true)"
+              class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 rounded-lg text-sm transition">
+              Voeg toe en timer (<span id="btnTimerLabel">120s</span>)
+            </button>
+          </div>
           <p id="logError" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></p>
         </form>
 
@@ -252,6 +271,6 @@
   <!-- Status Toast -->
   <div id="statusToast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 bg-emerald-500 text-slate-950 font-semibold px-4 py-2 rounded-xl shadow-2xl z-50 text-sm"></div>
 
-  <script src="app.js?v=2.2"></script>
+  <script src="app.js?v=2.3"></script>
 </body>
 </html>

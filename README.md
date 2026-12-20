@@ -1,6 +1,6 @@
-# Gym Tracker v2.2
+# Gym Tracker v2.3
 
-Fixes in v2.2:
-- **Database migratie voor `is_pr`:** Bestaande `fitness.db`-databases worden automatisch bijgewerkt (`ALTER TABLE logs ADD COLUMN is_pr`), zodat opslaan van sets direct weer werkt.
-- **Expliciete SVG-afmetingen & cache-busting (`app.js?v=2.2`):** Apparaat-afbeeldingen zijn nu altijd direct zichtbaar zonder handmatige cache-reset.
-- **Duidelijke foutmelding & bevestiging:** Melding bij succesvol opslaan én duidelijke foutweergave als er iets misgaat.
+Nieuw in v2.3:
+- **Heatmap met ma–zo:** Daglabels (`ma` t/m `zo`) links naast de 13 weken, exact uitgelijnd op ISO-weekdagen.
+- **Keuze na een set:** Twee knoppen in het logscherm: **Voeg toe** (zonder timer) en **Voeg toe en timer**.
+- **Slimme rusttimer (standaard 120s):** De timer staat standaard op `120s` en onthoudt direct de laatst gekozen tijd (ook als je op het hoofdscherm eenmalig op `60s`, `90s` of `120s` klikt).

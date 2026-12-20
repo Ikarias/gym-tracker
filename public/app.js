@@ -9,12 +9,29 @@ let manageSearchQuery = '';
 
 let timerInterval = null;
 let timerSecondsLeft = 0;
+// Standaard 120s; onthoudt de laatst gekozen tijd uit het hoofdscherm
+let preferredTimerSeconds = Number(localStorage.getItem('gym_tracker_timer_sec')) || 120;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=2.2').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=2.3').catch(() => {});
 }
 
-// Offline SVG-illustraties met expliciete width/height zodat ze nooit inklappen
+function updateTimerButtonsUI() {
+  const lbl = document.getElementById('btnTimerLabel');
+  if (lbl) lbl.textContent = `${preferredTimerSeconds}s`;
+
+  [60, 90, 120].forEach(sec => {
+    const btn = document.getElementById(`timerBtn${sec}`);
+    if (!btn) return;
+    if (sec === preferredTimerSeconds) {
+      btn.className = 'px-2.5 py-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/50 rounded-lg text-xs font-semibold';
+    } else {
+      btn.className = 'px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs';
+    }
+  });
+}
+
+// Offline SVG-illustraties met expliciete width/height
 function getEquipmentSvg(name, category, w = 80, h = 50) {
   const n = (name || '').toLowerCase();
   const color = category === 'Cardio' ? '#c084fc' : category === 'Handgereedschap' ? '#34d399' : '#38bdf8';
@@ -153,24 +170,43 @@ async function loadStats() {
   renderTopEquipmentChart(s.top_equipment);
 }
 
+// Heatmap exact uitgelijnd op maandag (rij 0) t/m zondag (rij 6)
 function renderHeatmap(dayMap) {
   const grid = document.getElementById('heatmapGrid');
   if (!grid) return;
+
   const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  // ISO dag van de week: maandag=0 ... zondag=6
+  const jsDay = today.getDay();
+  const isoDay = (jsDay + 6) % 7;
+
+  // Maandag van de huidige week
+  const currentMonday = new Date(today);
+  currentMonday.setDate(today.getDate() - isoDay);
+
   const weeks = 13;
+  const startMonday = new Date(currentMonday);
+  startMonday.setDate(currentMonday.getDate() - (weeks - 1) * 7);
+
   let html = '';
-  for (let w = weeks - 1; w >= 0; w--) {
+  for (let w = 0; w < weeks; w++) {
     html += '<div class="flex flex-col gap-1">';
-    for (let d = 6; d >= 0; d--) {
-      const date = new Date(today);
-      date.setDate(today.getDate() - (w * 7 + d));
+    for (let d = 0; d < 7; d++) {
+      const date = new Date(startMonday);
+      date.setDate(startMonday.getDate() + w * 7 + d);
+      const isFuture = date > today;
       const key = date.toISOString().slice(0, 10);
       const count = dayMap[key] || 0;
       let color = 'bg-slate-800';
-      if (count >= 6) color = 'bg-emerald-400';
+      if (isFuture) color = 'bg-slate-900/40';
+      else if (count >= 6) color = 'bg-emerald-400';
       else if (count >= 3) color = 'bg-emerald-600';
       else if (count >= 1) color = 'bg-emerald-900';
-      html += `<div class="heatmap-cell ${color}" title="${key}: ${count} sets"></div>`;
+
+      const dayNames = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
+      const title = isFuture ? `${dayNames[d]} ${key}` : `${dayNames[d]} ${key}: ${count} sets`;
+      html += `<div class="heatmap-cell ${color}" title="${title}"></div>`;
     }
     html += '</div>';
   }
@@ -269,7 +305,7 @@ function renderWorkoutView() {
               + Loggen &amp; grafiek
             </button>
             ${hasLast ? `
-              <button onclick="quickRepeatSet(${item.id})" title="Herhaal vorige set"
+              <button onclick="quickRepeatSet(${item.id}, true)" title="Herhaal vorige set en start timer"
                 class="px-3 bg-emerald-500/15 hover:bg-emerald-500 hover:text-slate-950 text-emerald-400 border border-emerald-500/30 font-semibold py-2 rounded-lg text-xs transition">
                 +1 set
               </button>
@@ -281,7 +317,7 @@ function renderWorkoutView() {
   }).join('');
 }
 
-async function quickRepeatSet(id) {
+async function quickRepeatSet(id, withTimer = true) {
   const item = equipment.find(e => e.id === id);
   if (!item) return;
   try {
@@ -300,8 +336,8 @@ async function quickRepeatSet(id) {
     const result = await res.json();
     if (!res.ok) throw new Error(result.error || 'Opslaan mislukt');
     if (result.is_pr) showPrToast();
-    showStatusToast('Set toegevoegd!');
-    startTimer(90);
+    showStatusToast(withTimer ? `Set toegevoegd! Timer (${preferredTimerSeconds}s)` : 'Set toegevoegd!');
+    if (withTimer) startTimer(preferredTimerSeconds);
     fetchAll();
   } catch (err) {
     alert('Fout bij opslaan: ' + err.message);
@@ -434,6 +470,7 @@ async function openLogModal(id) {
   activeEquipment = equipment.find(e => e.id === id);
   if (!activeEquipment) return;
 
+  updateTimerButtonsUI();
   document.getElementById('logError').classList.add('hidden');
   document.getElementById('modalIllustration').innerHTML = getEquipmentSvg(activeEquipment.name, activeEquipment.category, 56, 36);
   document.getElementById('modalTitle').textContent = activeEquipment.name;
@@ -533,13 +570,13 @@ function renderEquipmentChart() {
   });
 }
 
-document.getElementById('logForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
+async function submitLog(withTimer) {
   const errBox = document.getElementById('logError');
-  const saveBtn = document.getElementById('saveLogBtn');
+  const btnOnly = document.getElementById('btnAddOnly');
+  const btnTimer = document.getElementById('btnAddAndTimer');
   errBox.classList.add('hidden');
-  saveBtn.disabled = true;
-  saveBtn.textContent = 'Opslaan...';
+  btnOnly.disabled = true;
+  btnTimer.disabled = true;
 
   try {
     const payload = {
@@ -559,17 +596,22 @@ document.getElementById('logForm').addEventListener('submit', async (e) => {
     if (!res.ok) throw new Error(result.error || 'Serverfout bij opslaan');
 
     if (result.is_pr) showPrToast();
-    showStatusToast('Set opgeslagen!');
-    startTimer(90);
+    showStatusToast(withTimer ? `Set opgeslagen! Timer (${preferredTimerSeconds}s)` : 'Set opgeslagen!');
+    if (withTimer) startTimer(preferredTimerSeconds);
     await fetchAll();
     await loadHistory(payload.equipment_id);
   } catch (err) {
     errBox.textContent = 'Fout bij opslaan: ' + err.message;
     errBox.classList.remove('hidden');
   } finally {
-    saveBtn.disabled = false;
-    saveBtn.textContent = 'Opslaan (+ Rusttimer)';
+    btnOnly.disabled = false;
+    btnTimer.disabled = false;
   }
+}
+
+document.getElementById('logForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitLog(true);
 });
 
 async function deleteLog(logId, equipmentId) {
@@ -585,6 +627,11 @@ function updateTimerDisplay() {
 }
 
 function startTimer(seconds) {
+  // Onthoud laatst gekozen tijd (ook als 1-malig op hoofdscherm gekozen)
+  preferredTimerSeconds = seconds;
+  localStorage.setItem('gym_tracker_timer_sec', String(seconds));
+  updateTimerButtonsUI();
+
   clearInterval(timerInterval);
   timerSecondsLeft = seconds;
   updateTimerDisplay();
@@ -612,7 +659,7 @@ function startTimer(seconds) {
 
 function stopTimer() {
   clearInterval(timerInterval);
-  timerSecondsLeft = 0;
+  timerSecondsLeft = preferredTimerSeconds;
   updateTimerDisplay();
   document.getElementById('restTimerBar').classList.remove('timer-active');
 }
@@ -630,4 +677,8 @@ function showStatusToast(msg) {
   setTimeout(() => toast.classList.add('hidden'), 2000);
 }
 
+// Init
+timerSecondsLeft = preferredTimerSeconds;
+updateTimerDisplay();
+updateTimerButtonsUI();
 fetchAll();

@@ -53,7 +53,6 @@ if (!logCols.includes('is_pr')) {
   console.log('Migratie uitgevoerd: kolom is_pr toegevoegd aan logs.');
 }
 
-// Uitgebreide standaardlijst met fitnessapparatuur & handgereedschap
 const defaults = [
   ['Dumbbells', 'Handgereedschap', 1, 1, 1, 0, 0],
   ['Barbell / Halterstang', 'Handgereedschap', 1, 1, 1, 0, 0],
@@ -118,8 +117,6 @@ if (tplCount === 0) {
   insertTpl.run('Cardio', findIds(['Loopband (Treadmill)', 'Roeimachine', 'Hometrainer / Fiets']));
 }
 
-// --- API Routes ---
-
 app.get('/api/equipment', (req, res) => {
   const items = db.prepare(`
     SELECT e.*,
@@ -141,7 +138,6 @@ app.get('/api/equipment', (req, res) => {
 app.post('/api/equipment', (req, res) => {
   const { name, category, track_reps, track_kg, track_minutes, track_distance } = req.body;
   if (!name || !name.trim()) return res.status(400).json({ error: 'Naam is verplicht' });
-
   const info = db.prepare(`
     INSERT INTO equipment (name, category, available, track_reps, track_kg, track_minutes, track_distance)
     VALUES (?, ?, 1, ?, ?, ?, ?)
@@ -214,15 +210,11 @@ app.delete('/api/logs/:id', (req, res) => {
 });
 
 app.get('/api/stats', (req, res) => {
-  const weekLogs = db.prepare(`
-    SELECT COUNT(*) as c FROM logs WHERE logged_at >= datetime('now', '-7 days')
-  `).get().c;
-
+  const weekLogs = db.prepare(`SELECT COUNT(*) as c FROM logs WHERE logged_at >= datetime('now', '-7 days')`).get().c;
   const totalVolume = db.prepare(`
     SELECT COALESCE(SUM(COALESCE(reps, 1) * kg), 0) as vol
     FROM logs WHERE kg IS NOT NULL AND logged_at >= datetime('now', '-30 days')
   `).get().vol;
-
   const prCount = db.prepare(`SELECT COUNT(*) as c FROM logs WHERE is_pr = 1`).get().c;
   const activeEquipment = db.prepare(`SELECT COUNT(*) as c FROM equipment WHERE available = 1`).get().c;
   const totalEquipment = db.prepare(`SELECT COUNT(*) as c FROM equipment`).get().c;
@@ -230,7 +222,7 @@ app.get('/api/stats', (req, res) => {
   const heatmapRows = db.prepare(`
     SELECT date(logged_at) as day, COUNT(*) as count
     FROM logs
-    WHERE logged_at >= date('now', '-91 days')
+    WHERE logged_at >= date('now', '-100 days')
     GROUP BY date(logged_at)
     ORDER BY day ASC
   `).all();
@@ -244,13 +236,9 @@ app.get('/api/stats', (req, res) => {
     const d = new Date(today);
     d.setDate(today.getDate() - i);
     const key = d.toISOString().slice(0, 10);
-    if (dayMap[key]) {
-      streak++;
-    } else if (i === 0) {
-      continue;
-    } else {
-      break;
-    }
+    if (dayMap[key]) streak++;
+    else if (i === 0) continue;
+    else break;
   }
 
   const topEquipment = db.prepare(`
@@ -278,11 +266,7 @@ app.get('/api/stats', (req, res) => {
 
 app.get('/api/templates', (req, res) => {
   const rows = db.prepare('SELECT * FROM templates ORDER BY name').all();
-  res.json(rows.map(r => ({
-    id: r.id,
-    name: r.name,
-    equipment_ids: JSON.parse(r.equipment_ids || '[]')
-  })));
+  res.json(rows.map(r => ({ id: r.id, name: r.name, equipment_ids: JSON.parse(r.equipment_ids || '[]') })));
 });
 
 app.post('/api/templates', (req, res) => {
@@ -319,7 +303,6 @@ app.get('/api/export/csv', (req, res) => {
     JOIN equipment e ON e.id = l.equipment_id
     ORDER BY l.logged_at DESC
   `).all();
-
   const header = 'ID,Apparaat,Categorie,Reps,KG,Minuten,Afstand_km,PR,Notities,Datum';
   const escapeCsv = (val) => {
     if (val === null || val === undefined) return '';
@@ -329,12 +312,11 @@ app.get('/api/export/csv', (req, res) => {
   const lines = rows.map(r => [
     r.id, r.equipment, r.category, r.reps, r.kg, r.minutes, r.distance, r.is_pr ? 'JA' : 'NEE', r.notes, r.logged_at
   ].map(escapeCsv).join(','));
-
   res.setHeader('Content-Disposition', 'attachment; filename="gym-tracker-logs.csv"');
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.send([header, ...lines].join('\n'));
 });
 
 app.listen(PORT, () => {
-  console.log(`Gym Tracker v2.2 draait op http://localhost:${PORT}`);
+  console.log(`Gym Tracker v2.3 draait op http://localhost:${PORT}`);
 });
