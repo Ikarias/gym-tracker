@@ -12,12 +12,12 @@ let timerSecondsLeft = 0;
 let preferredTimerSeconds = Number(localStorage.getItem('gym_tracker_timer_sec')) || 120;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=2.7').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=2.8').catch(() => {});
 }
 
-// Bouw korte Google AI Mode / Search link op basis van de apparaatnaam (zoals het Bench Press-voorbeeld)
+// Bouw reguliere Google Search link op basis van de apparaatnaam (zonder AI Mode / udm=50)
 function getAiGuideUrl(name) {
-  return `https://www.google.com/search?q=${encodeURIComponent(name)}&udm=50&newwindow=1&ntc=1`;
+  return `https://www.google.com/search?q=${encodeURIComponent(name)}&newwindow=1`;
 }
 
 function updateTimerButtonsUI() {
