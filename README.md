@@ -1,4 +1,4 @@
-# Gym Tracker v2.8
+# Gym Tracker v2.9
 
-Nieuw in v2.8:
-- **Reguliere Google Search uitleglink:** De `🔍 Uitleg`-knop naast elk apparaat (op het Training-scherm, in de logmodal en in Mijn Gym) opent nu een reguliere Google Search (`https://www.google.com/search?q=...`).
+Nieuw in v2.9:
+- **Reguliere DuckDuckGo uitleglink:** De `🔍 Uitleg`-knop naast elk apparaat (op het Training-scherm, in de logmodal en in Mijn Gym) opent nu een reguliere DuckDuckGo (`https://duckduckgo.com/?q=...`).
