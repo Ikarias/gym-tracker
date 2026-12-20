@@ -27,7 +27,7 @@
         </div>
         <div>
           <h1 class="text-2xl font-bold text-emerald-400 leading-tight">Gym Tracker</h1>
-          <p class="text-xs text-slate-400">Progressie, PR's, templates &amp; rusttimer</p>
+          <p class="text-xs text-slate-400">Progressie, afbeeldingen, PR's, templates &amp; rusttimer</p>
         </div>
       </div>
       <nav class="flex flex-wrap gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
@@ -43,7 +43,7 @@
       </nav>
     </header>
 
-    <!-- KPI Kaarten (altijd zichtbaar bovenaan) -->
+    <!-- KPI Kaarten -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-4">
         <div class="text-xs text-slate-400 flex items-center justify-between">
@@ -73,7 +73,6 @@
 
     <!-- Tab 1: Training Loggen -->
     <section id="viewWorkout" class="space-y-4">
-      <!-- Template Filterbalk -->
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-xs text-slate-400 mr-1">Filter:</span>
         <div id="templateFilterBar" class="flex flex-wrap gap-2"></div>
@@ -127,7 +126,6 @@
 
     <!-- Tab 3: Mijn Gym (Apparatuur & Templates) -->
     <section id="viewEquipment" class="hidden space-y-6">
-      <!-- Nieuw apparaat toevoegen -->
       <form id="addEquipmentForm" class="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
         <h2 class="text-lg font-semibold text-white">Nieuw apparaat of handgereedschap toevoegen</h2>
         <div class="grid sm:grid-cols-2 gap-3">
@@ -161,16 +159,18 @@
         </button>
       </form>
 
-      <!-- Lijst met aan/uit checkboxes -->
       <div class="bg-slate-900 rounded-xl border border-slate-800 overflow-hidden">
-        <div class="px-4 py-3 border-b border-slate-800 flex justify-between items-center">
-          <h2 class="font-semibold">Aanwezig in mijn gym</h2>
-          <span id="equipmentCount" class="text-xs text-slate-400"></span>
+        <div class="px-4 py-3 border-b border-slate-800 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
+          <div>
+            <h2 class="font-semibold">Aanwezig in mijn gym</h2>
+            <span id="equipmentCount" class="text-xs text-slate-400"></span>
+          </div>
+          <input type="text" id="equipmentSearch" placeholder="Zoek apparaat..."
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500 sm:w-56" />
         </div>
         <ul id="equipmentManageList" class="divide-y divide-slate-800"></ul>
       </div>
 
-      <!-- Trainingsschema's / Templates beheren -->
       <div class="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
         <h2 class="text-lg font-semibold text-white">Trainingsschema's (Templates)</h2>
         <form id="addTemplateForm" class="space-y-3">
@@ -199,13 +199,16 @@
     </div>
   </div>
 
-  <!-- Modal om set te loggen, grafiek & historie te zien -->
+  <!-- Modal -->
   <div id="logModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
-      <div class="p-4 border-b border-slate-800 flex justify-between items-center">
-        <div>
-          <h3 id="modalTitle" class="text-lg font-bold text-emerald-400"></h3>
-          <span id="modalSubtitle" class="text-xs text-slate-400"></span>
+      <div class="p-4 border-b border-slate-800 flex justify-between items-center gap-3">
+        <div class="flex items-center gap-3">
+          <div id="modalIllustration" class="w-16 h-12 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0"></div>
+          <div>
+            <h3 id="modalTitle" class="text-lg font-bold text-emerald-400 leading-tight"></h3>
+            <span id="modalSubtitle" class="text-xs text-slate-400"></span>
+          </div>
         </div>
         <button id="closeModal" class="text-slate-400 hover:text-white text-2xl leading-none px-1">&times;</button>
       </div>
@@ -215,15 +218,12 @@
           <div id="logFields" class="grid grid-cols-2 gap-3"></div>
           <input type="text" id="logNotes" placeholder="Notitie (optioneel, bijv. zwaar, goeie vorm)"
             class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
-          <div class="flex gap-2">
-            <button type="submit"
-              class="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 rounded-lg text-sm transition">
-              Opslaan (+ Rusttimer)
-            </button>
-          </div>
+          <button type="submit"
+            class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2 rounded-lg text-sm transition">
+            Opslaan (+ Rusttimer)
+          </button>
         </form>
 
-        <!-- Progressiegrafiek -->
         <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
           <div class="flex items-center justify-between mb-2">
             <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wide">Progressie</h4>

@@ -1,7 +1,7 @@
 {
   "name": "gym-tracker",
-  "version": "2.0.0",
-  "description": "Grafische zelf-gehoste Fitness Tracker met KPI's, Chart.js, PR-detectie, rusttimer, templates en PWA",
+  "version": "2.1.0",
+  "description": "Grafische zelf-gehoste Fitness Tracker met apparaat-afbeeldingen, uitgebreide lijst, KPI's, Chart.js, PR-detectie, rusttimer, templates en PWA",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
