@@ -318,5 +318,5 @@ app.get('/api/export/csv', (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Gym Tracker v2.3 draait op http://localhost:${PORT}`);
+  console.log(`Gym Tracker v2.4 draait op http://localhost:${PORT}`);
 });

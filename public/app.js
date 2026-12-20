@@ -9,11 +9,16 @@ let manageSearchQuery = '';
 
 let timerInterval = null;
 let timerSecondsLeft = 0;
-// Standaard 120s; onthoudt de laatst gekozen tijd uit het hoofdscherm
 let preferredTimerSeconds = Number(localStorage.getItem('gym_tracker_timer_sec')) || 120;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=2.3').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=2.4').catch(() => {});
+}
+
+// Bouw directe Gemini-link met uitlegvraag over het apparaat
+function getGeminiGuideUrl(name) {
+  const prompt = `Leg uit hoe je het fitnessapparaat '${name}' veilig en effectief gebruikt, inclusief juiste houding, stap-voor-stap uitvoering, getrainde spiergroepen en veelgemaakte fouten.`;
+  return `https://gemini.google.com/app?q=${encodeURIComponent(prompt)}`;
 }
 
 function updateTimerButtonsUI() {
@@ -31,7 +36,6 @@ function updateTimerButtonsUI() {
   });
 }
 
-// Offline SVG-illustraties met expliciete width/height
 function getEquipmentSvg(name, category, w = 80, h = 50) {
   const n = (name || '').toLowerCase();
   const color = category === 'Cardio' ? '#c084fc' : category === 'Handgereedschap' ? '#34d399' : '#38bdf8';
@@ -170,18 +174,15 @@ async function loadStats() {
   renderTopEquipmentChart(s.top_equipment);
 }
 
-// Heatmap exact uitgelijnd op maandag (rij 0) t/m zondag (rij 6)
 function renderHeatmap(dayMap) {
   const grid = document.getElementById('heatmapGrid');
   if (!grid) return;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  // ISO dag van de week: maandag=0 ... zondag=6
   const jsDay = today.getDay();
   const isoDay = (jsDay + 6) % 7;
 
-  // Maandag van de huidige week
   const currentMonday = new Date(today);
   currentMonday.setDate(today.getDate() - isoDay);
 
@@ -287,6 +288,7 @@ function renderWorkoutView() {
     const style = getCategoryStyle(item.category);
     const hasLast = item.last_logged_at != null;
     const svg = getEquipmentSvg(item.name, item.category, 108, 68);
+    const geminiUrl = getGeminiGuideUrl(item.name);
     return `
       <div class="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl overflow-hidden flex flex-col justify-between transition">
         <div class="h-24 bg-slate-950/90 border-b border-slate-800 flex items-center justify-center relative">
@@ -295,7 +297,14 @@ function renderWorkoutView() {
         </div>
         <div class="p-4 flex-1 flex flex-col justify-between">
           <div>
-            <h3 class="font-semibold text-white text-base leading-snug">${item.name}</h3>
+            <div class="flex items-start justify-between gap-2">
+              <h3 class="font-semibold text-white text-base leading-snug">${item.name}</h3>
+              <a href="${geminiUrl}" target="_blank" rel="noopener noreferrer"
+                title="Bekijk uitleg in Gemini"
+                class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-medium transition shrink-0 mt-0.5">
+                ✨ Uitleg
+              </a>
+            </div>
             <p class="text-sm text-emerald-400 font-medium mt-1">${formatSummary(item)}</p>
             ${hasLast ? `<p class="text-xs text-slate-500 mt-1">Laatst: ${new Date(item.last_logged_at + 'Z').toLocaleString('nl-NL')}</p>` : ''}
           </div>
@@ -361,19 +370,27 @@ function renderEquipmentManageView() {
 
   list.innerHTML = filtered.map(item => `
     <li class="px-4 py-2.5 flex items-center justify-between gap-3">
-      <label class="flex items-center gap-3 cursor-pointer flex-1">
+      <label class="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
         <input type="checkbox" ${item.available ? 'checked' : ''}
           onchange="toggleEquipment(${item.id}, this.checked)"
           class="w-5 h-5 accent-emerald-500 shrink-0" />
         <div class="w-14 h-10 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-center shrink-0 p-0.5">
           ${getEquipmentSvg(item.name, item.category, 48, 30)}
         </div>
-        <div>
-          <div class="font-medium ${item.available ? 'text-white' : 'text-slate-500 line-through'}">${item.name}</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-medium ${item.available ? 'text-white' : 'text-slate-500 line-through'} truncate">${item.name}</span>
+            <a href="${getGeminiGuideUrl(item.name)}" target="_blank" rel="noopener noreferrer"
+              onclick="event.stopPropagation()"
+              title="Bekijk uitleg in Gemini"
+              class="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 font-medium transition shrink-0">
+              ✨ Uitleg
+            </a>
+          </div>
           <div class="text-xs text-slate-400">${item.category}</div>
         </div>
       </label>
-      <button onclick="deleteEquipment(${item.id})" class="text-slate-500 hover:text-red-400 px-2 py-1 text-sm" title="Verwijderen">✕</button>
+      <button onclick="deleteEquipment(${item.id})" class="text-slate-500 hover:text-red-400 px-2 py-1 text-sm shrink-0" title="Verwijderen">✕</button>
     </li>
   `).join('');
 }
@@ -474,6 +491,7 @@ async function openLogModal(id) {
   document.getElementById('logError').classList.add('hidden');
   document.getElementById('modalIllustration').innerHTML = getEquipmentSvg(activeEquipment.name, activeEquipment.category, 56, 36);
   document.getElementById('modalTitle').textContent = activeEquipment.name;
+  document.getElementById('modalGeminiLink').href = getGeminiGuideUrl(activeEquipment.name);
   document.getElementById('modalSubtitle').textContent = activeEquipment.category;
   document.getElementById('logEquipmentId').value = id;
   document.getElementById('logNotes').value = '';
@@ -627,7 +645,6 @@ function updateTimerDisplay() {
 }
 
 function startTimer(seconds) {
-  // Onthoud laatst gekozen tijd (ook als 1-malig op hoofdscherm gekozen)
   preferredTimerSeconds = seconds;
   localStorage.setItem('gym_tracker_timer_sec', String(seconds));
   updateTimerButtonsUI();
@@ -677,7 +694,6 @@ function showStatusToast(msg) {
   setTimeout(() => toast.classList.add('hidden'), 2000);
 }
 
-// Init
 timerSecondsLeft = preferredTimerSeconds;
 updateTimerDisplay();
 updateTimerButtonsUI();

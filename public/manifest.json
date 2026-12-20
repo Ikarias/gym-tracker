@@ -1,7 +1,7 @@
 {
   "name": "Gym Tracker",
   "short_name": "GymTracker",
-  "description": "Persoonlijke fitness tracker met apparaat-afbeeldingen, grafieken, PR-detectie en rusttimer",
+  "description": "Persoonlijke fitness tracker met apparaat-afbeeldingen, Gemini-uitleg, grafieken, PR-detectie en rusttimer",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#020617",
