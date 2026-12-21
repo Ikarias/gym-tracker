@@ -1,6 +1,6 @@
 {
   "name": "gym-tracker",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Grafische zelf-gehoste Fitness Tracker met apparaat-afbeeldingen, Google AI Mode uitleglinks, heatmap ma-zo, flexibele rusttimer, KPI's, Chart.js, PR-detectie, templates en PWA",
   "main": "server.js",
   "scripts": {

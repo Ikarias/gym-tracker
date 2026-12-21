@@ -317,6 +317,199 @@ app.get('/api/export/csv', (req, res) => {
   res.send([header, ...lines].join('\n'));
 });
 
+
+// ---- OEFENINGEN (v3.1) ----
+db.exec(`
+  CREATE TABLE IF NOT EXISTS exercises (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    equipment_name TEXT,
+    muscle_group TEXT,
+    youtube_url TEXT,
+    notes TEXT,
+    track_reps INTEGER NOT NULL DEFAULT 1,
+    track_kg INTEGER NOT NULL DEFAULT 1,
+    track_minutes INTEGER NOT NULL DEFAULT 0,
+    track_distance INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS exercise_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    exercise_id INTEGER NOT NULL,
+    reps REAL,
+    kg REAL,
+    minutes REAL,
+    distance REAL,
+    notes TEXT,
+    is_pr INTEGER NOT NULL DEFAULT 0,
+    logged_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (exercise_id) REFERENCES exercises (id) ON DELETE CASCADE
+  );
+`);
+
+const defaultExercises = [
+  // Dumbbells
+  ['Dumbbell Bench Press', 'Dumbbells', 'Borst', 'https://www.youtube.com/results?search_query=dumbbell+bench+press+shorts+tutorial', 'Houd schouderbladen samen.', 1, 1, 0, 0],
+  ['Dumbbell Bicep Curl', 'Dumbbells', 'Biceps', 'https://www.youtube.com/results?search_query=dumbbell+bicep+curl+shorts+form', 'Geen momentum uit de onderrug.', 1, 1, 0, 0],
+  ['Dumbbell Shoulder Press', 'Dumbbells', 'Schouders', 'https://www.youtube.com/results?search_query=dumbbell+shoulder+press+shorts+form', 'Rug recht, core aanspannen.', 1, 1, 0, 0],
+  ['Dumbbell Lateral Raise', 'Dumbbells', 'Schouders', 'https://www.youtube.com/results?search_query=dumbbell+lateral+raise+shorts+form', 'Lichte buiging in ellebogen.', 1, 1, 0, 0],
+  ['Dumbbell Row', 'Dumbbells', 'Rug', 'https://www.youtube.com/results?search_query=single+arm+dumbbell+row+shorts+form', 'Trek richting je heup.', 1, 1, 0, 0],
+  // Barbell / Halterstang
+  ['Barbell Squat', 'Barbell / Halterstang', 'Benen', 'https://www.youtube.com/results?search_query=barbell+squat+shorts+tutorial', 'Knieen in lijn met tenen.', 1, 1, 0, 0],
+  ['Barbell Deadlift', 'Barbell / Halterstang', 'Rug & Benen', 'https://www.youtube.com/results?search_query=barbell+deadlift+shorts+form', 'Rug neutraal, stang langs scheenbeen.', 1, 1, 0, 0],
+  ['Barbell Overhead Press', 'Barbell / Halterstang', 'Schouders', 'https://www.youtube.com/results?search_query=barbell+overhead+press+shorts+form', 'Knijp billen en buik aan.', 1, 1, 0, 0],
+  // Kettlebells
+  ['Kettlebell Swing', 'Kettlebells', 'Benen & Rug', 'https://www.youtube.com/results?search_query=kettlebell+swing+shorts+form', 'Explosieve heupbeweging.', 1, 1, 0, 0],
+  ['Goblet Squat', 'Kettlebells', 'Benen', 'https://www.youtube.com/results?search_query=kettlebell+goblet+squat+shorts+form', 'Ellebogen tussen de knieen.', 1, 1, 0, 0],
+  // Bench Press
+  ['Flat Barbell Bench Press', 'Bench Press', 'Borst', 'https://www.youtube.com/results?search_query=bench+press+shorts+form+tutorial', 'Voeten plat, lichte holling onderrug.', 1, 1, 0, 0],
+  ['Close-Grip Bench Press', 'Bench Press', 'Triceps & Borst', 'https://www.youtube.com/results?search_query=close+grip+bench+press+shorts+form', 'Ellebogen dicht langs lichaam.', 1, 1, 0, 0],
+  // Cable Machine / Pulley
+  ['Cable Tricep Pushdown', 'Cable Machine / Pulley', 'Triceps', 'https://www.youtube.com/results?search_query=cable+tricep+pushdown+shorts+form', 'Bovenarmen stil houden.', 1, 1, 0, 0],
+  ['Cable Face Pull', 'Cable Machine / Pulley', 'Schouders & Rug', 'https://www.youtube.com/results?search_query=cable+face+pull+shorts+form', 'Trek richting voorhoofd.', 1, 1, 0, 0],
+  ['Cable Crossover Fly', 'Cable Machine / Pulley', 'Borst', 'https://www.youtube.com/results?search_query=cable+crossover+fly+shorts+form', 'Knijp borst samen onderin.', 1, 1, 0, 0],
+  // Leg Press
+  ['Leg Press (Breed)', 'Leg Press', 'Benen', 'https://www.youtube.com/results?search_query=leg+press+shorts+proper+form', 'Knieen niet op slot zetten.', 1, 1, 0, 0],
+  ['Leg Press Calf Raise', 'Leg Press', 'Kuiten', 'https://www.youtube.com/results?search_query=leg+press+calf+raise+shorts', 'Volledige stretch onderin.', 1, 1, 0, 0],
+  // Lat Pulldown & Seated Cable Row
+  ['Wide-Grip Lat Pulldown', 'Lat Pulldown', 'Rug', 'https://www.youtube.com/results?search_query=lat+pulldown+shorts+form', 'Trek naar bovenborst.', 1, 1, 0, 0],
+  ['Seated Cable Row (V-Bar)', 'Seated Cable Row', 'Rug', 'https://www.youtube.com/results?search_query=seated+cable+row+shorts+form', 'Borst op, schouders laag.', 1, 1, 0, 0],
+  // Cardio
+  ['Treadmill Incline Walk', 'Loopband (Treadmill)', 'Cardio', 'https://www.youtube.com/results?search_query=incline+treadmill+walk+shorts+form', 'Niet vasthouden aan beugels.', 0, 0, 1, 1],
+  ['Roeimachine 2000m / Intervals', 'Roeimachine', 'Cardio', 'https://www.youtube.com/results?search_query=rowing+machine+proper+form+shorts', 'Benen - rug - armen.', 0, 0, 1, 1],
+  ['Hometrainer Zone 2', 'Hometrainer / Fiets', 'Cardio', 'https://www.youtube.com/results?search_query=stationary+bike+setup+form+shorts', 'Constante cadans.', 0, 0, 1, 1]
+];
+
+const existingExNames = new Set(db.prepare('SELECT name FROM exercises').all().map(r => r.name));
+const insertEx = db.prepare(`
+  INSERT INTO exercises (name, equipment_name, muscle_group, youtube_url, notes, track_reps, track_kg, track_minutes, track_distance)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`);
+const seedExercises = db.transaction((items) => {
+  for (const item of items) {
+    if (!existingExNames.has(item[0])) insertEx.run(...item);
+  }
+});
+seedExercises(defaultExercises);
+
+app.get('/api/exercises', (req, res) => {
+  const items = db.prepare(`
+    SELECT ex.*,
+      (SELECT reps FROM exercise_logs WHERE exercise_id = ex.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_reps,
+      (SELECT kg FROM exercise_logs WHERE exercise_id = ex.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_kg,
+      (SELECT minutes FROM exercise_logs WHERE exercise_id = ex.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_minutes,
+      (SELECT distance FROM exercise_logs WHERE exercise_id = ex.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_distance,
+      (SELECT logged_at FROM exercise_logs WHERE exercise_id = ex.id ORDER BY logged_at DESC, id DESC LIMIT 1) as last_logged_at,
+      (SELECT COUNT(*) FROM exercise_logs WHERE exercise_id = ex.id) as total_logs,
+      (SELECT MAX(kg) FROM exercise_logs WHERE exercise_id = ex.id) as max_kg,
+      (SELECT MAX(distance) FROM exercise_logs WHERE exercise_id = ex.id) as max_distance,
+      (SELECT MAX(reps) FROM exercise_logs WHERE exercise_id = ex.id) as max_reps
+    FROM exercises ex
+    ORDER BY ex.equipment_name, ex.name
+  `).all();
+  res.json(items);
+});
+
+app.post('/api/exercises', (req, res) => {
+  const { name, equipment_name, muscle_group, youtube_url, notes, track_reps, track_kg, track_minutes, track_distance } = req.body;
+  if (!name || !name.trim()) return res.status(400).json({ error: 'Naam is verplicht' });
+  const yt = (youtube_url && youtube_url.trim())
+    ? youtube_url.trim()
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(name.trim() + ' exercise tutorial shorts')}`;
+  const info = db.prepare(`
+    INSERT INTO exercises (name, equipment_name, muscle_group, youtube_url, notes, track_reps, track_kg, track_minutes, track_distance)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    name.trim(),
+    equipment_name || '',
+    muscle_group || 'Algemeen',
+    yt,
+    notes || '',
+    track_reps ? 1 : 0,
+    track_kg ? 1 : 0,
+    track_minutes ? 1 : 0,
+    track_distance ? 1 : 0
+  );
+  res.status(201).json({ id: info.lastInsertRowid });
+});
+
+app.put('/api/exercises/:id', (req, res) => {
+  const { name, equipment_name, muscle_group, youtube_url, notes, track_reps, track_kg, track_minutes, track_distance } = req.body;
+  if (!name || !name.trim()) return res.status(400).json({ error: 'Naam is verplicht' });
+  const yt = (youtube_url && youtube_url.trim())
+    ? youtube_url.trim()
+    : `https://www.youtube.com/results?search_query=${encodeURIComponent(name.trim() + ' exercise tutorial shorts')}`;
+  db.prepare(`
+    UPDATE exercises
+    SET name = ?, equipment_name = ?, muscle_group = ?, youtube_url = ?, notes = ?,
+        track_reps = ?, track_kg = ?, track_minutes = ?, track_distance = ?
+    WHERE id = ?
+  `).run(
+    name.trim(),
+    equipment_name || '',
+    muscle_group || 'Algemeen',
+    yt,
+    notes || '',
+    track_reps ? 1 : 0,
+    track_kg ? 1 : 0,
+    track_minutes ? 1 : 0,
+    track_distance ? 1 : 0,
+    req.params.id
+  );
+  res.json({ success: true });
+});
+
+app.delete('/api/exercises/:id', (req, res) => {
+  db.prepare('DELETE FROM exercises WHERE id = ?').run(req.params.id);
+  res.json({ success: true });
+});
+
+app.get('/api/exercises/:id/logs', (req, res) => {
+  const logs = db.prepare(`
+    SELECT * FROM exercise_logs WHERE exercise_id = ? ORDER BY logged_at DESC, id DESC LIMIT 100
+  `).all(req.params.id);
+  res.json(logs);
+});
+
+app.post('/api/exercise-logs', (req, res) => {
+  try {
+    const { exercise_id, reps, kg, minutes, distance, notes } = req.body;
+    if (!exercise_id) return res.status(400).json({ error: 'exercise_id is verplicht' });
+
+    const numReps = reps !== '' && reps !== undefined && reps !== null ? Number(reps) : null;
+    const numKg = kg !== '' && kg !== undefined && kg !== null ? Number(kg) : null;
+    const numMin = minutes !== '' && minutes !== undefined && minutes !== null ? Number(minutes) : null;
+    const numDist = distance !== '' && distance !== undefined && distance !== null ? Number(distance) : null;
+
+    const prev = db.prepare(`
+      SELECT COUNT(*) as cnt, MAX(kg) as max_kg, MAX(reps) as max_reps, MAX(distance) as max_dist
+      FROM exercise_logs WHERE exercise_id = ?
+    `).get(exercise_id);
+
+    let isPr = 0;
+    if (prev.cnt > 0) {
+      if (numKg !== null && (prev.max_kg === null || numKg > prev.max_kg)) isPr = 1;
+      else if (numDist !== null && (prev.max_dist === null || numDist > prev.max_dist)) isPr = 1;
+      else if (numKg === null && numDist === null && numReps !== null && (prev.max_reps === null || numReps > prev.max_reps)) isPr = 1;
+    }
+
+    const info = db.prepare(`
+      INSERT INTO exercise_logs (exercise_id, reps, kg, minutes, distance, notes, is_pr)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(exercise_id, numReps, numKg, numMin, numDist, notes || null, isPr);
+
+    res.status(201).json({ id: info.lastInsertRowid, is_pr: isPr });
+  } catch (err) {
+    console.error('Fout bij opslaan exercise log:', err);
+    res.status(500).json({ error: err.message || 'Database fout' });
+  }
+});
+
+app.delete('/api/exercise-logs/:id', (req, res) => {
+  db.prepare('DELETE FROM exercise_logs WHERE id = ?').run(req.params.id);
+  res.json({ success: true });
+});
+
 app.listen(PORT, () => {
-  console.log(`Gym Tracker v2.5 draait op http://localhost:${PORT}`);
+  console.log(`Gym Tracker v3.1 draait op http://localhost:${PORT}`);
 });

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#10b981" />
-  <title>Gym Tracker v2.5</title>
+  <title>Gym Tracker v3.1</title>
   <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -34,6 +34,9 @@
       <nav class="flex flex-wrap gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800">
         <button id="tabWorkout" class="px-3.5 py-2 rounded-lg text-sm font-medium bg-emerald-500 text-slate-950 transition">
           Training
+        </button>
+        <button id="tabExercises" class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
+          Oefeningen
         </button>
         <button id="tabStats" class="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition">
           Statistieken
@@ -82,6 +85,74 @@
       <div id="workoutList" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
       <div id="emptyWorkout" class="hidden text-center py-12 text-slate-400 bg-slate-900 rounded-xl border border-slate-800">
         Geen apparatuur zichtbaar. Ga naar <strong>Mijn Gym</strong> om apparatuur in te schakelen of kies een ander filter.
+      </div>
+    </section>
+
+
+    <!-- Tab: Oefeningen (gebaseerd op geselecteerde apparatuur in Mijn Gym) -->
+    <section id="viewExercises" class="hidden space-y-6">
+      <!-- Nieuwe oefening toevoegen / bewerken -->
+      <form id="exerciseForm" class="bg-slate-900 p-4 rounded-xl border border-slate-800 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 id="exerciseFormTitle" class="text-lg font-semibold text-white">Nieuwe oefening toevoegen</h2>
+          <button type="button" id="cancelEditExercise" onclick="resetExerciseForm()" class="hidden text-xs text-slate-400 hover:text-white px-2 py-1 bg-slate-800 rounded-lg">
+            Annuleer bewerken
+          </button>
+        </div>
+        <input type="hidden" id="editExerciseId" />
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <input type="text" id="exName" required placeholder="Naam oefening (bijv. Dumbbell Fly)"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <select id="exEquipment"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500">
+            <option value="">Kies apparaat (Mijn Gym)...</option>
+          </select>
+          <input type="text" id="exMuscle" placeholder="Spiergroep (bijv. Borst, Rug, Benen)"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <input type="url" id="exYoutube" placeholder="YouTube-link (leeg = automatisch korte video zoeken)"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <input type="text" id="exNotes" placeholder="Korte tip / uitvoering (optioneel)"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="flex flex-wrap gap-4 text-sm text-slate-300">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="exTrackReps" checked class="accent-emerald-500 w-4 h-4" /> Reps
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="exTrackKg" checked class="accent-emerald-500 w-4 h-4" /> KG
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="exTrackMinutes" class="accent-emerald-500 w-4 h-4" /> Minuten
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" id="exTrackDistance" class="accent-emerald-500 w-4 h-4" /> Afstand (km)
+          </label>
+        </div>
+        <button type="submit" id="exSubmitBtn"
+          class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold px-4 py-2 rounded-lg text-sm transition">
+          + Oefening opslaan
+        </button>
+      </form>
+
+      <!-- Filterbalk -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-slate-400">Apparaat:</span>
+          <select id="exerciseFilterEquipment" onchange="renderExercisesView()"
+            class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500">
+            <option value="ALL">Alle actieve apparatuur</option>
+          </select>
+        </div>
+        <input type="text" id="exerciseSearch" placeholder="Zoek oefening of spiergroep..."
+          class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500 sm:w-64" />
+      </div>
+
+      <!-- Kaartenoverzicht -->
+      <div id="exercisesList" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <div id="emptyExercises" class="hidden text-center py-12 text-slate-400 bg-slate-900 rounded-xl border border-slate-800">
+        Geen oefeningen gevonden voor je geselecteerde apparatuur. Voeg er hierboven een toe of activeer meer apparatuur in <strong>Mijn Gym</strong>.
       </div>
     </section>
 
@@ -269,6 +340,61 @@
     </div>
   </div>
 
+
+  <!-- Oefening Log & Grafiek Modal -->
+  <div id="exerciseLogModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex justify-between items-center gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="exModalTitle" class="text-lg font-bold text-emerald-400 leading-tight truncate"></h3>
+            <a id="exModalYoutubeLink" href="#" target="_blank" rel="noopener noreferrer"
+              title="Bekijk korte YouTube video"
+              class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-red-500/15 hover:bg-red-500/30 text-red-300 border border-red-500/40 font-medium transition shrink-0">
+              ▶ Video
+            </a>
+          </div>
+          <span id="exModalSubtitle" class="text-xs text-slate-400"></span>
+        </div>
+        <button id="closeExModal" class="text-slate-400 hover:text-white text-2xl leading-none px-1 shrink-0">&times;</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-5">
+        <form id="exLogForm" class="space-y-3">
+          <input type="hidden" id="logExerciseId" />
+          <div id="exLogFields" class="grid grid-cols-2 gap-3"></div>
+          <input type="text" id="exLogNotes" placeholder="Notitie (optioneel)"
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500" />
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="exBtnAddOnly" onclick="submitExerciseLog(false)"
+              class="bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 font-semibold py-2.5 rounded-lg text-sm transition">
+              Voeg toe
+            </button>
+            <button type="button" id="exBtnAddAndTimer" onclick="submitExerciseLog(true)"
+              class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold py-2.5 rounded-lg text-sm transition">
+              Voeg toe en timer (<span id="exBtnTimerLabel">120s</span>)
+            </button>
+          </div>
+          <p id="exLogError" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2"></p>
+        </form>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between mb-2">
+            <h4 class="text-xs font-semibold text-slate-300 uppercase tracking-wide">Progressie</h4>
+            <select id="exChartMetricSelect" onchange="renderExerciseChart()" class="bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-200"></select>
+          </div>
+          <div class="h-44 relative">
+            <canvas id="exerciseChart"></canvas>
+          </div>
+        </div>
+
+        <div>
+          <h4 class="text-sm font-semibold text-slate-300 mb-2">Recente logs</h4>
+          <ul id="exLogHistory" class="space-y-2 text-sm"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- PR Toast -->
   <div id="prToast" class="hidden fixed top-5 right-5 bg-amber-500 text-slate-950 font-bold px-4 py-3 rounded-xl shadow-2xl z-50 flex items-center gap-2">
     <span class="text-xl">🏆</span>
@@ -278,9 +404,9 @@
   <!-- Status Toast -->
   <div id="statusToast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 bg-emerald-500 text-slate-950 font-semibold px-4 py-2 rounded-xl shadow-2xl z-50 text-sm"></div>
 
-  <script src="app.js?v=2.5"></script>
+  <script src="app.js?v=3.1"></script>
   <footer class="text-center text-xs text-slate-500 py-4 mt-6">
-    Gym Tracker v3.0
+    Gym Tracker v3.1
   </footer>
 </body>
 </html>

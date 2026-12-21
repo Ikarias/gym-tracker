@@ -6,13 +6,18 @@ let currentLogs = [];
 let equipmentChartInstance = null;
 let topEquipmentChartInstance = null;
 let manageSearchQuery = '';
+let exercises = [];
+let activeExercise = null;
+let currentExerciseLogs = [];
+let exerciseChartInstance = null;
+let exerciseSearchQuery = '';
 
 let timerInterval = null;
 let timerSecondsLeft = 0;
 let preferredTimerSeconds = Number(localStorage.getItem('gym_tracker_timer_sec')) || 120;
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=3.0').catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=3.1').catch(() => {});
 }
 
 // Bouw directe Google AI Mode link op basis van de apparaatnaam
@@ -23,6 +28,8 @@ function getAiGuideUrl(name) {
 function updateTimerButtonsUI() {
   const lbl = document.getElementById('btnTimerLabel');
   if (lbl) lbl.textContent = `${preferredTimerSeconds}s`;
+  const exLbl = document.getElementById('exBtnTimerLabel');
+  if (exLbl) exLbl.textContent = `${preferredTimerSeconds}s`;
 
   [60, 90, 120].forEach(sec => {
     const btn = document.getElementById(`timerBtn${sec}`);
@@ -120,6 +127,7 @@ function getEquipmentSvg(name, category, w = 80, h = 50) {
 
 const tabs = {
   workout: { btn: document.getElementById('tabWorkout'), view: document.getElementById('viewWorkout') },
+  exercises: { btn: document.getElementById('tabExercises'), view: document.getElementById('viewExercises') },
   stats: { btn: document.getElementById('tabStats'), view: document.getElementById('viewStats') },
   equipment: { btn: document.getElementById('tabEquipment'), view: document.getElementById('viewEquipment') }
 };
@@ -137,6 +145,7 @@ function switchTab(activeKey) {
       : 'px-3.5 py-2 rounded-lg text-sm font-medium text-slate-300 hover:bg-slate-800 transition';
   });
   if (activeKey === 'stats') loadStats();
+  if (activeKey === 'exercises') renderExercisesView();
 }
 
 function getCategoryStyle(category) {
@@ -149,16 +158,20 @@ function getCategoryStyle(category) {
 }
 
 async function fetchAll() {
-  const [eqRes, tplRes] = await Promise.all([
+  const [eqRes, tplRes, exRes] = await Promise.all([
     fetch('/api/equipment'),
-    fetch('/api/templates')
+    fetch('/api/templates'),
+    fetch('/api/exercises')
   ]);
   equipment = await eqRes.json();
   templates = await tplRes.json();
+  exercises = await exRes.json();
   renderTemplateFilterBar();
   renderWorkoutView();
   renderEquipmentManageView();
   renderTemplateManageView();
+  populateExerciseEquipmentSelects();
+  renderExercisesView();
   loadStats();
 }
 
@@ -675,7 +688,330 @@ function startTimer(seconds) {
 
 function stopTimer() {
   clearInterval(timerInterval);
-  timerSecondsLeft = preferredTimerSeconds;
+  
+// ---- OEFENINGEN (v3.1) ----
+function populateExerciseEquipmentSelects() {
+  const activeEq = equipment.filter(e => e.available === 1);
+  const exSel = document.getElementById('exEquipment');
+  const filterSel = document.getElementById('exerciseFilterEquipment');
+  if (exSel) {
+    const prev = exSel.value;
+    exSel.innerHTML = '<option value="">Kies apparaat (Mijn Gym)...</option>' +
+      activeEq.map(e => `<option value="${e.name}">${e.name}</option>`).join('');
+    if (prev) exSel.value = prev;
+  }
+  if (filterSel) {
+    const prev = filterSel.value;
+    filterSel.innerHTML = '<option value="ALL">Alle actieve apparatuur</option>' +
+      activeEq.map(e => `<option value="${e.name}">${e.name}</option>`).join('');
+    if (prev && Array.from(filterSel.options).some(o => o.value === prev)) {
+      filterSel.value = prev;
+    } else {
+      filterSel.value = 'ALL';
+    }
+  }
+}
+
+document.getElementById('exerciseSearch')?.addEventListener('input', (e) => {
+  exerciseSearchQuery = e.target.value.toLowerCase();
+  renderExercisesView();
+});
+
+function getYoutubeUrl(ex) {
+  if (ex.youtube_url && ex.youtube_url.trim()) return ex.youtube_url.trim();
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' shorts tutorial')}`;
+}
+
+function renderExercisesView() {
+  const list = document.getElementById('exercisesList');
+  const empty = document.getElementById('emptyExercises');
+  if (!list || !empty) return;
+
+  const activeNames = new Set(equipment.filter(e => e.available === 1).map(e => e.name));
+  const filterEq = document.getElementById('exerciseFilterEquipment')?.value || 'ALL';
+
+  const visible = exercises.filter(ex => {
+    const matchesGym = !ex.equipment_name || activeNames.has(ex.equipment_name);
+    const matchesFilter = filterEq === 'ALL' || ex.equipment_name === filterEq;
+    const matchesSearch = !exerciseSearchQuery ||
+      ex.name.toLowerCase().includes(exerciseSearchQuery) ||
+      (ex.muscle_group || '').toLowerCase().includes(exerciseSearchQuery) ||
+      (ex.equipment_name || '').toLowerCase().includes(exerciseSearchQuery);
+    return matchesGym && matchesFilter && matchesSearch;
+  });
+
+  if (visible.length === 0) {
+    list.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  list.innerHTML = visible.map(ex => {
+    const hasLast = ex.last_logged_at != null;
+    const ytUrl = getYoutubeUrl(ex);
+    return `
+      <div class="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl p-4 flex flex-col justify-between transition">
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="font-semibold text-white text-base leading-snug">${ex.name}</h3>
+            <a href="${ytUrl}" target="_blank" rel="noopener noreferrer"
+              title="Bekijk korte YouTube video"
+              class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 hover:bg-red-500/30 text-red-300 border border-red-500/40 font-medium transition shrink-0 mt-0.5">
+              ▶ Video
+            </a>
+          </div>
+          <div class="flex flex-wrap gap-1.5 mt-1.5">
+            ${ex.equipment_name ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">⚙️ ${ex.equipment_name}</span>` : ''}
+            ${ex.muscle_group ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">${ex.muscle_group}</span>` : ''}
+          </div>
+          ${ex.notes ? `<p class="text-xs text-slate-400 mt-2">${ex.notes}</p>` : ''}
+          <p class="text-sm text-emerald-400 font-medium mt-2">${formatSummary(ex)}</p>
+          ${hasLast ? `<p class="text-xs text-slate-500 mt-0.5">Laatst: ${new Date(ex.last_logged_at + 'Z').toLocaleString('nl-NL')}</p>` : ''}
+        </div>
+        <div class="mt-4 flex gap-2">
+          <button onclick="openExerciseLogModal(${ex.id})"
+            class="flex-1 bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 font-medium py-2 rounded-lg text-xs transition">
+            + Loggen &amp; grafiek
+          </button>
+          <button onclick="startEditExercise(${ex.id})" title="Bewerken"
+            class="px-2.5 bg-slate-800 hover:bg-sky-500/20 text-sky-400 border border-slate-700 rounded-lg text-xs transition">
+            ✎
+          </button>
+          <button onclick="deleteExercise(${ex.id})" title="Verwijderen"
+            class="px-2.5 bg-slate-800 hover:bg-red-500/20 text-red-400 border border-slate-700 rounded-lg text-xs transition">
+            ✕
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function startEditExercise(id) {
+  const ex = exercises.find(e => e.id === id);
+  if (!ex) return;
+  document.getElementById('editExerciseId').value = ex.id;
+  document.getElementById('exName').value = ex.name;
+  document.getElementById('exEquipment').value = ex.equipment_name || '';
+  document.getElementById('exMuscle').value = ex.muscle_group || '';
+  document.getElementById('exYoutube').value = ex.youtube_url || '';
+  document.getElementById('exNotes').value = ex.notes || '';
+  document.getElementById('exTrackReps').checked = !!ex.track_reps;
+  document.getElementById('exTrackKg').checked = !!ex.track_kg;
+  document.getElementById('exTrackMinutes').checked = !!ex.track_minutes;
+  document.getElementById('exTrackDistance').checked = !!ex.track_distance;
+  document.getElementById('exerciseFormTitle').textContent = 'Oefening bewerken';
+  document.getElementById('exSubmitBtn').textContent = 'Wijzigingen opslaan';
+  document.getElementById('cancelEditExercise').classList.remove('hidden');
+  document.getElementById('exerciseForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function resetExerciseForm() {
+  document.getElementById('exerciseForm')?.reset();
+  document.getElementById('editExerciseId').value = '';
+  document.getElementById('exTrackReps').checked = true;
+  document.getElementById('exTrackKg').checked = true;
+  document.getElementById('exTrackMinutes').checked = false;
+  document.getElementById('exTrackDistance').checked = false;
+  document.getElementById('exerciseFormTitle').textContent = 'Nieuwe oefening toevoegen';
+  document.getElementById('exSubmitBtn').textContent = '+ Oefening opslaan';
+  document.getElementById('cancelEditExercise').classList.add('hidden');
+}
+
+document.getElementById('exerciseForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('editExerciseId').value;
+  const payload = {
+    name: document.getElementById('exName').value,
+    equipment_name: document.getElementById('exEquipment').value,
+    muscle_group: document.getElementById('exMuscle').value,
+    youtube_url: document.getElementById('exYoutube').value,
+    notes: document.getElementById('exNotes').value,
+    track_reps: document.getElementById('exTrackReps').checked,
+    track_kg: document.getElementById('exTrackKg').checked,
+    track_minutes: document.getElementById('exTrackMinutes').checked,
+    track_distance: document.getElementById('exTrackDistance').checked
+  };
+  if (id) {
+    await fetch(`/api/exercises/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    showStatusToast('Oefening bijgewerkt!');
+  } else {
+    await fetch('/api/exercises', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    showStatusToast('Oefening toegevoegd!');
+  }
+  resetExerciseForm();
+  fetchAll();
+});
+
+async function deleteExercise(id) {
+  if (!confirm('Weet je zeker dat je deze oefening en alle bijbehorende logs wilt verwijderen?')) return;
+  await fetch(`/api/exercises/${id}`, { method: 'DELETE' });
+  showStatusToast('Oefening verwijderd.');
+  fetchAll();
+}
+
+const exModal = document.getElementById('exerciseLogModal');
+document.getElementById('closeExModal')?.addEventListener('click', () => exModal.classList.add('hidden'));
+
+async function openExerciseLogModal(id) {
+  activeExercise = exercises.find(e => e.id === id);
+  if (!activeExercise) return;
+
+  updateTimerButtonsUI();
+  document.getElementById('exLogError').classList.add('hidden');
+  document.getElementById('exModalTitle').textContent = activeExercise.name;
+  document.getElementById('exModalYoutubeLink').href = getYoutubeUrl(activeExercise);
+  document.getElementById('exModalSubtitle').textContent = [activeExercise.equipment_name, activeExercise.muscle_group].filter(Boolean).join(' • ');
+  document.getElementById('logExerciseId').value = id;
+  document.getElementById('exLogNotes').value = '';
+
+  const fields = document.getElementById('exLogFields');
+  fields.innerHTML = '';
+  if (activeExercise.track_reps) {
+    fields.innerHTML += `<input type="number" step="1" id="exInputReps" placeholder="Reps" value="${activeExercise.last_reps ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+  if (activeExercise.track_kg) {
+    fields.innerHTML += `<input type="number" step="0.5" id="exInputKg" placeholder="KG" value="${activeExercise.last_kg ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+  if (activeExercise.track_minutes) {
+    fields.innerHTML += `<input type="number" step="0.5" id="exInputMinutes" placeholder="Minuten" value="${activeExercise.last_minutes ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+  if (activeExercise.track_distance) {
+    fields.innerHTML += `<input type="number" step="0.01" id="exInputDistance" placeholder="Afstand (km)" value="${activeExercise.last_distance ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+
+  const sel = document.getElementById('exChartMetricSelect');
+  sel.innerHTML = '';
+  if (activeExercise.track_kg) sel.innerHTML += `<option value="kg">KG</option>`;
+  if (activeExercise.track_reps && activeExercise.track_kg) sel.innerHTML += `<option value="volume">Volume (reps×kg)</option>`;
+  if (activeExercise.track_reps) sel.innerHTML += `<option value="reps">Reps</option>`;
+  if (activeExercise.track_distance) sel.innerHTML += `<option value="distance">Afstand (km)</option>`;
+  if (activeExercise.track_minutes) sel.innerHTML += `<option value="minutes">Minuten</option>`;
+
+  await loadExerciseHistory(id);
+  exModal.classList.remove('hidden');
+}
+
+async function loadExerciseHistory(id) {
+  const res = await fetch(`/api/exercises/${id}/logs`);
+  currentExerciseLogs = await res.json();
+  const ul = document.getElementById('exLogHistory');
+  if (!currentExerciseLogs.length) {
+    ul.innerHTML = '<li class="text-slate-500">Nog geen historie voor deze oefening.</li>';
+  } else {
+    ul.innerHTML = currentExerciseLogs.map(l => {
+      const parts = [];
+      if (l.reps != null) parts.push(`${l.reps} reps`);
+      if (l.kg != null) parts.push(`${l.kg} kg`);
+      if (l.minutes != null) parts.push(`${l.minutes} min`);
+      if (l.distance != null) parts.push(`${l.distance} km`);
+      return `
+        <li class="bg-slate-950 border ${l.is_pr ? 'border-amber-500/50' : 'border-slate-800'} rounded-lg px-3 py-2 flex justify-between items-center">
+          <div>
+            <div class="text-slate-100 font-medium flex items-center gap-2">
+              <span>${parts.join(' • ') || '-'}</span>
+              ${l.is_pr ? '<span class="text-[10px] bg-amber-500 text-slate-950 font-bold px-1.5 py-0.5 rounded">🏆 PR</span>' : ''}
+            </div>
+            <div class="text-xs text-slate-500">${new Date(l.logged_at + 'Z').toLocaleString('nl-NL')} ${l.notes ? `— ${l.notes}` : ''}</div>
+          </div>
+          <button onclick="deleteExerciseLog(${l.id}, ${id})" class="text-slate-500 hover:text-red-400 text-xs">✕</button>
+        </li>
+      `;
+    }).join('');
+  }
+  renderExerciseChart();
+}
+
+function renderExerciseChart() {
+  const ctx = document.getElementById('exerciseChart');
+  if (!ctx) return;
+  if (exerciseChartInstance) exerciseChartInstance.destroy();
+  const metric = document.getElementById('exChartMetricSelect').value;
+  const chrono = [...currentExerciseLogs].reverse().slice(-20);
+  const labels = chrono.map(l => new Date(l.logged_at + 'Z').toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit' }));
+  const data = chrono.map(l => metric === 'volume' ? (l.reps || 1) * (l.kg || 0) : (l[metric] ?? null));
+  exerciseChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: metric.toUpperCase(),
+        data,
+        borderColor: '#10b981',
+        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+        fill: true,
+        tension: 0.35,
+        pointRadius: 4,
+        pointBackgroundColor: chrono.map(l => l.is_pr ? '#f59e0b' : '#10b981')
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+        y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#1e293b' } }
+      }
+    }
+  });
+}
+
+async function submitExerciseLog(withTimer) {
+  const errBox = document.getElementById('exLogError');
+  const btnOnly = document.getElementById('exBtnAddOnly');
+  const btnTimer = document.getElementById('exBtnAddAndTimer');
+  errBox.classList.add('hidden');
+  btnOnly.disabled = true;
+  btnTimer.disabled = true;
+
+  try {
+    const payload = {
+      exercise_id: Number(document.getElementById('logExerciseId').value),
+      reps: document.getElementById('exInputReps')?.value,
+      kg: document.getElementById('exInputKg')?.value,
+      minutes: document.getElementById('exInputMinutes')?.value,
+      distance: document.getElementById('exInputDistance')?.value,
+      notes: document.getElementById('exLogNotes').value
+    };
+    const res = await fetch('/api/exercise-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Serverfout bij opslaan');
+
+    if (result.is_pr) showPrToast();
+    showStatusToast(withTimer ? `Set opgeslagen! Timer (${preferredTimerSeconds}s)` : 'Set opgeslagen!');
+    if (withTimer) startTimer(preferredTimerSeconds);
+    await fetchAll();
+    await loadExerciseHistory(payload.exercise_id);
+  } catch (err) {
+    errBox.textContent = 'Fout bij opslaan: ' + err.message;
+    errBox.classList.remove('hidden');
+  } finally {
+    btnOnly.disabled = false;
+    btnTimer.disabled = false;
+  }
+}
+
+async function deleteExerciseLog(logId, exerciseId) {
+  await fetch(`/api/exercise-logs/${logId}`, { method: 'DELETE' });
+  await fetchAll();
+  await loadExerciseHistory(exerciseId);
+}
+
+timerSecondsLeft = preferredTimerSeconds;
   updateTimerDisplay();
   document.getElementById('restTimerBar').classList.remove('timer-active');
 }
@@ -691,6 +1027,329 @@ function showStatusToast(msg) {
   toast.textContent = msg;
   toast.classList.remove('hidden');
   setTimeout(() => toast.classList.add('hidden'), 2000);
+}
+
+
+// ---- OEFENINGEN (v3.1) ----
+function populateExerciseEquipmentSelects() {
+  const activeEq = equipment.filter(e => e.available === 1);
+  const exSel = document.getElementById('exEquipment');
+  const filterSel = document.getElementById('exerciseFilterEquipment');
+  if (exSel) {
+    const prev = exSel.value;
+    exSel.innerHTML = '<option value="">Kies apparaat (Mijn Gym)...</option>' +
+      activeEq.map(e => `<option value="${e.name}">${e.name}</option>`).join('');
+    if (prev) exSel.value = prev;
+  }
+  if (filterSel) {
+    const prev = filterSel.value;
+    filterSel.innerHTML = '<option value="ALL">Alle actieve apparatuur</option>' +
+      activeEq.map(e => `<option value="${e.name}">${e.name}</option>`).join('');
+    if (prev && Array.from(filterSel.options).some(o => o.value === prev)) {
+      filterSel.value = prev;
+    } else {
+      filterSel.value = 'ALL';
+    }
+  }
+}
+
+document.getElementById('exerciseSearch')?.addEventListener('input', (e) => {
+  exerciseSearchQuery = e.target.value.toLowerCase();
+  renderExercisesView();
+});
+
+function getYoutubeUrl(ex) {
+  if (ex.youtube_url && ex.youtube_url.trim()) return ex.youtube_url.trim();
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(ex.name + ' shorts tutorial')}`;
+}
+
+function renderExercisesView() {
+  const list = document.getElementById('exercisesList');
+  const empty = document.getElementById('emptyExercises');
+  if (!list || !empty) return;
+
+  const activeNames = new Set(equipment.filter(e => e.available === 1).map(e => e.name));
+  const filterEq = document.getElementById('exerciseFilterEquipment')?.value || 'ALL';
+
+  const visible = exercises.filter(ex => {
+    const matchesGym = !ex.equipment_name || activeNames.has(ex.equipment_name);
+    const matchesFilter = filterEq === 'ALL' || ex.equipment_name === filterEq;
+    const matchesSearch = !exerciseSearchQuery ||
+      ex.name.toLowerCase().includes(exerciseSearchQuery) ||
+      (ex.muscle_group || '').toLowerCase().includes(exerciseSearchQuery) ||
+      (ex.equipment_name || '').toLowerCase().includes(exerciseSearchQuery);
+    return matchesGym && matchesFilter && matchesSearch;
+  });
+
+  if (visible.length === 0) {
+    list.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  list.innerHTML = visible.map(ex => {
+    const hasLast = ex.last_logged_at != null;
+    const ytUrl = getYoutubeUrl(ex);
+    return `
+      <div class="bg-slate-900 border border-slate-800 hover:border-emerald-500/60 rounded-xl p-4 flex flex-col justify-between transition">
+        <div>
+          <div class="flex items-start justify-between gap-2">
+            <h3 class="font-semibold text-white text-base leading-snug">${ex.name}</h3>
+            <a href="${ytUrl}" target="_blank" rel="noopener noreferrer"
+              title="Bekijk korte YouTube video"
+              class="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-red-500/15 hover:bg-red-500/30 text-red-300 border border-red-500/40 font-medium transition shrink-0 mt-0.5">
+              ▶ Video
+            </a>
+          </div>
+          <div class="flex flex-wrap gap-1.5 mt-1.5">
+            ${ex.equipment_name ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">⚙️ ${ex.equipment_name}</span>` : ''}
+            ${ex.muscle_group ? `<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">${ex.muscle_group}</span>` : ''}
+          </div>
+          ${ex.notes ? `<p class="text-xs text-slate-400 mt-2">${ex.notes}</p>` : ''}
+          <p class="text-sm text-emerald-400 font-medium mt-2">${formatSummary(ex)}</p>
+          ${hasLast ? `<p class="text-xs text-slate-500 mt-0.5">Laatst: ${new Date(ex.last_logged_at + 'Z').toLocaleString('nl-NL')}</p>` : ''}
+        </div>
+        <div class="mt-4 flex gap-2">
+          <button onclick="openExerciseLogModal(${ex.id})"
+            class="flex-1 bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 text-slate-200 font-medium py-2 rounded-lg text-xs transition">
+            + Loggen &amp; grafiek
+          </button>
+          <button onclick="startEditExercise(${ex.id})" title="Bewerken"
+            class="px-2.5 bg-slate-800 hover:bg-sky-500/20 text-sky-400 border border-slate-700 rounded-lg text-xs transition">
+            ✎
+          </button>
+          <button onclick="deleteExercise(${ex.id})" title="Verwijderen"
+            class="px-2.5 bg-slate-800 hover:bg-red-500/20 text-red-400 border border-slate-700 rounded-lg text-xs transition">
+            ✕
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function startEditExercise(id) {
+  const ex = exercises.find(e => e.id === id);
+  if (!ex) return;
+  document.getElementById('editExerciseId').value = ex.id;
+  document.getElementById('exName').value = ex.name;
+  document.getElementById('exEquipment').value = ex.equipment_name || '';
+  document.getElementById('exMuscle').value = ex.muscle_group || '';
+  document.getElementById('exYoutube').value = ex.youtube_url || '';
+  document.getElementById('exNotes').value = ex.notes || '';
+  document.getElementById('exTrackReps').checked = !!ex.track_reps;
+  document.getElementById('exTrackKg').checked = !!ex.track_kg;
+  document.getElementById('exTrackMinutes').checked = !!ex.track_minutes;
+  document.getElementById('exTrackDistance').checked = !!ex.track_distance;
+  document.getElementById('exerciseFormTitle').textContent = 'Oefening bewerken';
+  document.getElementById('exSubmitBtn').textContent = 'Wijzigingen opslaan';
+  document.getElementById('cancelEditExercise').classList.remove('hidden');
+  document.getElementById('exerciseForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function resetExerciseForm() {
+  document.getElementById('exerciseForm')?.reset();
+  document.getElementById('editExerciseId').value = '';
+  document.getElementById('exTrackReps').checked = true;
+  document.getElementById('exTrackKg').checked = true;
+  document.getElementById('exTrackMinutes').checked = false;
+  document.getElementById('exTrackDistance').checked = false;
+  document.getElementById('exerciseFormTitle').textContent = 'Nieuwe oefening toevoegen';
+  document.getElementById('exSubmitBtn').textContent = '+ Oefening opslaan';
+  document.getElementById('cancelEditExercise').classList.add('hidden');
+}
+
+document.getElementById('exerciseForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('editExerciseId').value;
+  const payload = {
+    name: document.getElementById('exName').value,
+    equipment_name: document.getElementById('exEquipment').value,
+    muscle_group: document.getElementById('exMuscle').value,
+    youtube_url: document.getElementById('exYoutube').value,
+    notes: document.getElementById('exNotes').value,
+    track_reps: document.getElementById('exTrackReps').checked,
+    track_kg: document.getElementById('exTrackKg').checked,
+    track_minutes: document.getElementById('exTrackMinutes').checked,
+    track_distance: document.getElementById('exTrackDistance').checked
+  };
+  if (id) {
+    await fetch(`/api/exercises/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    showStatusToast('Oefening bijgewerkt!');
+  } else {
+    await fetch('/api/exercises', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    showStatusToast('Oefening toegevoegd!');
+  }
+  resetExerciseForm();
+  fetchAll();
+});
+
+async function deleteExercise(id) {
+  if (!confirm('Weet je zeker dat je deze oefening en alle bijbehorende logs wilt verwijderen?')) return;
+  await fetch(`/api/exercises/${id}`, { method: 'DELETE' });
+  showStatusToast('Oefening verwijderd.');
+  fetchAll();
+}
+
+const exModal = document.getElementById('exerciseLogModal');
+document.getElementById('closeExModal')?.addEventListener('click', () => exModal.classList.add('hidden'));
+
+async function openExerciseLogModal(id) {
+  activeExercise = exercises.find(e => e.id === id);
+  if (!activeExercise) return;
+
+  updateTimerButtonsUI();
+  document.getElementById('exLogError').classList.add('hidden');
+  document.getElementById('exModalTitle').textContent = activeExercise.name;
+  document.getElementById('exModalYoutubeLink').href = getYoutubeUrl(activeExercise);
+  document.getElementById('exModalSubtitle').textContent = [activeExercise.equipment_name, activeExercise.muscle_group].filter(Boolean).join(' • ');
+  document.getElementById('logExerciseId').value = id;
+  document.getElementById('exLogNotes').value = '';
+
+  const fields = document.getElementById('exLogFields');
+  fields.innerHTML = '';
+  if (activeExercise.track_reps) {
+    fields.innerHTML += `<input type="number" step="1" id="exInputReps" placeholder="Reps" value="${activeExercise.last_reps ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+  if (activeExercise.track_kg) {
+    fields.innerHTML += `<input type="number" step="0.5" id="exInputKg" placeholder="KG" value="${activeExercise.last_kg ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+  if (activeExercise.track_minutes) {
+    fields.innerHTML += `<input type="number" step="0.5" id="exInputMinutes" placeholder="Minuten" value="${activeExercise.last_minutes ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+  if (activeExercise.track_distance) {
+    fields.innerHTML += `<input type="number" step="0.01" id="exInputDistance" placeholder="Afstand (km)" value="${activeExercise.last_distance ?? ''}" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />`;
+  }
+
+  const sel = document.getElementById('exChartMetricSelect');
+  sel.innerHTML = '';
+  if (activeExercise.track_kg) sel.innerHTML += `<option value="kg">KG</option>`;
+  if (activeExercise.track_reps && activeExercise.track_kg) sel.innerHTML += `<option value="volume">Volume (reps×kg)</option>`;
+  if (activeExercise.track_reps) sel.innerHTML += `<option value="reps">Reps</option>`;
+  if (activeExercise.track_distance) sel.innerHTML += `<option value="distance">Afstand (km)</option>`;
+  if (activeExercise.track_minutes) sel.innerHTML += `<option value="minutes">Minuten</option>`;
+
+  await loadExerciseHistory(id);
+  exModal.classList.remove('hidden');
+}
+
+async function loadExerciseHistory(id) {
+  const res = await fetch(`/api/exercises/${id}/logs`);
+  currentExerciseLogs = await res.json();
+  const ul = document.getElementById('exLogHistory');
+  if (!currentExerciseLogs.length) {
+    ul.innerHTML = '<li class="text-slate-500">Nog geen historie voor deze oefening.</li>';
+  } else {
+    ul.innerHTML = currentExerciseLogs.map(l => {
+      const parts = [];
+      if (l.reps != null) parts.push(`${l.reps} reps`);
+      if (l.kg != null) parts.push(`${l.kg} kg`);
+      if (l.minutes != null) parts.push(`${l.minutes} min`);
+      if (l.distance != null) parts.push(`${l.distance} km`);
+      return `
+        <li class="bg-slate-950 border ${l.is_pr ? 'border-amber-500/50' : 'border-slate-800'} rounded-lg px-3 py-2 flex justify-between items-center">
+          <div>
+            <div class="text-slate-100 font-medium flex items-center gap-2">
+              <span>${parts.join(' • ') || '-'}</span>
+              ${l.is_pr ? '<span class="text-[10px] bg-amber-500 text-slate-950 font-bold px-1.5 py-0.5 rounded">🏆 PR</span>' : ''}
+            </div>
+            <div class="text-xs text-slate-500">${new Date(l.logged_at + 'Z').toLocaleString('nl-NL')} ${l.notes ? `— ${l.notes}` : ''}</div>
+          </div>
+          <button onclick="deleteExerciseLog(${l.id}, ${id})" class="text-slate-500 hover:text-red-400 text-xs">✕</button>
+        </li>
+      `;
+    }).join('');
+  }
+  renderExerciseChart();
+}
+
+function renderExerciseChart() {
+  const ctx = document.getElementById('exerciseChart');
+  if (!ctx) return;
+  if (exerciseChartInstance) exerciseChartInstance.destroy();
+  const metric = document.getElementById('exChartMetricSelect').value;
+  const chrono = [...currentExerciseLogs].reverse().slice(-20);
+  const labels = chrono.map(l => new Date(l.logged_at + 'Z').toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit' }));
+  const data = chrono.map(l => metric === 'volume' ? (l.reps || 1) * (l.kg || 0) : (l[metric] ?? null));
+  exerciseChartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: metric.toUpperCase(),
+        data,
+        borderColor: '#10b981',
+        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+        fill: true,
+        tension: 0.35,
+        pointRadius: 4,
+        pointBackgroundColor: chrono.map(l => l.is_pr ? '#f59e0b' : '#10b981')
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+        y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: '#1e293b' } }
+      }
+    }
+  });
+}
+
+async function submitExerciseLog(withTimer) {
+  const errBox = document.getElementById('exLogError');
+  const btnOnly = document.getElementById('exBtnAddOnly');
+  const btnTimer = document.getElementById('exBtnAddAndTimer');
+  errBox.classList.add('hidden');
+  btnOnly.disabled = true;
+  btnTimer.disabled = true;
+
+  try {
+    const payload = {
+      exercise_id: Number(document.getElementById('logExerciseId').value),
+      reps: document.getElementById('exInputReps')?.value,
+      kg: document.getElementById('exInputKg')?.value,
+      minutes: document.getElementById('exInputMinutes')?.value,
+      distance: document.getElementById('exInputDistance')?.value,
+      notes: document.getElementById('exLogNotes').value
+    };
+    const res = await fetch('/api/exercise-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error || 'Serverfout bij opslaan');
+
+    if (result.is_pr) showPrToast();
+    showStatusToast(withTimer ? `Set opgeslagen! Timer (${preferredTimerSeconds}s)` : 'Set opgeslagen!');
+    if (withTimer) startTimer(preferredTimerSeconds);
+    await fetchAll();
+    await loadExerciseHistory(payload.exercise_id);
+  } catch (err) {
+    errBox.textContent = 'Fout bij opslaan: ' + err.message;
+    errBox.classList.remove('hidden');
+  } finally {
+    btnOnly.disabled = false;
+    btnTimer.disabled = false;
+  }
+}
+
+async function deleteExerciseLog(logId, exerciseId) {
+  await fetch(`/api/exercise-logs/${logId}`, { method: 'DELETE' });
+  await fetchAll();
+  await loadExerciseHistory(exerciseId);
 }
 
 timerSecondsLeft = preferredTimerSeconds;
